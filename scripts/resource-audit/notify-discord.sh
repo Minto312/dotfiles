@@ -76,7 +76,7 @@ build_from_snapshot() {
       (if $alerts == "" then "現在のアラート: なし。"
        else "現在のアラート \($alerts | split("\n") | length) 件:\n\($alerts)" end),
       "",
-      "`/resource-audit` で詳細レポートを出せます。"
+      "[選択肢]\n1. 詳細レポートを出して原因を調べる (/resource-audit)"
     ] | join("\n")
   ' "$sum"
 }

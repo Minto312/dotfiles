@@ -237,7 +237,8 @@ done <<< "$NEW")
 
 log "new alerts:"; printf '%s\n' "$BODY" >&2
 
-MSG=$(printf '**[resource-audit] %s で新たに閾値を超えました**\n%s\n\n`/resource-audit` で詳細レポートを出せます。' "$(hostname)" "$BODY")
+# 「〜できます」とだけ書かず、番号のリアクションで頼めるようにする (discord-post が [選択肢] を 1️⃣ に置き換える。2026-11-12)
+MSG=$(printf '**[resource-audit] %s で新たに閾値を超えました**\n%s\n\n[選択肢]\n1. 詳細レポートを出して原因を調べる (/resource-audit)' "$(hostname)" "$BODY")
 
 # bot (discord-ack) 経由で送る。リプライされたら ~/workspace/machine で作業できるよう出どころを残す。
 # timer から呼ばれるので claude のセッションは紐付けない (--no-session)。
