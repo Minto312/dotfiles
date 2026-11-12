@@ -8,8 +8,8 @@ description: 社外メールの下書き・返信を作る/直すときの規約
 どのワークスペースから頼まれても，社外メールは次のとおり扱う．gws の使い方そのものは `gws` スキルを見る．
 
 - 送信はしません．`gws gmail` で下書きを作るところまでで止め，送信は本人が行います．送信系 (`drafts send`，`--draft` なしの `+send` / `+reply`) は明示的に頼まれたときだけ使ってください
-- Bcc に `m.takashima@raim-tech.com` を入れてください．請求・入金まわりの取引先宛てだけは Bcc を付けず，Cc に `backoffice@raim-tech.com` を入れます
-- 署名は自作しません．作る直前に `gws gmail users settings sendAs list` で既定の送信元の `signature` を取得して付けてください (API で作った下書きには自動で付きません)
+- Bcc に送信元アカウントの自分のアドレスを入れてください．Raim のアカウント (`gws`) なら `m.takashima@raim-tech.com`，JINGS のアカウント (`gws-jings`) なら `minato.takashima@jings.jp` です．Raim の請求・入金まわりの取引先宛てだけは Bcc を付けず，Cc に `backoffice@raim-tech.com` を入れます
+- 署名は自作しません．作る直前に送信元のアカウントで `gws gmail users settings sendAs list` (JINGS なら `gws-jings`) を実行し，既定の送信元の `signature` を取得して付けてください (API で作った下書きには自動で付きません)
 - 段落の途中で改行しません (1 段落 1 行)．改行は宛名・名乗り・箇条書き・署名など構造上の箇所だけです．過去のメールが折り返していても踏襲しません．メール以外の文書も同じです
 - 返信は元のスレッドに付けます (threadId・In-Reply-To・References)
 - 下書きを保存したら，raw を取り直して To/Cc/Bcc/Subject と添付を確認してください．`+reply-all` は大文字の `CC:` を拾えず Cc を落とすことがあります
