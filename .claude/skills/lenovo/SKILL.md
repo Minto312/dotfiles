@@ -18,7 +18,8 @@ lenovo は、ユーザーが今使っている Windows 11 の ThinkPad である
 - **迷ったら `ssh lenovo`。** Session 1 が要るのは、表の 2 行目の場面だけである
 - 🔴 **`ssh lenovo-interactive "<コマンド>"` (端末なし) を直接使わない。** 実行のたびに利用者の画面にコンソールのウィンドウが開き、フォーカスを奪う (2026-11-15 にユーザーから苦情があった)。OpenSSH 9.5 for Windows が、pwsh に見えるコンソールを作るためである
 - `lenovo-interactive-run` は端末付きで接続するので、ウィンドウが出ない。出力 (標準出力と標準エラーをまとめたもの) をコマンドが終わってから返し、コマンドの終了コードで終わる。接続できなければ 255。1 回に 2 秒ほどかかる
-  - `lenovo-interactive-run - < script.ps1` で、標準入力のスクリプト (12 KB 程度まで) を実行する
+  - `lenovo-interactive-run - < script.ps1` で、標準入力のスクリプトを実行する
+  - 渡せるコマンドは 2,800 文字ほどまでである。標準入力のスクリプトも同じである。3,000 文字では接続ごと失敗し、255 で終わる (2026-11-15 に測定)。長いものは scp で lenovo に置いて読み込む
 - `ssh lenovo` の標準エラーには、毎回 `** WARNING: connection is not using a post-quantum key exchange algorithm.` などの 3 行が出る。無害なので、`grep -v -i -E 'post-quantum|store now|upgraded'` で落とす
 - 一時ファイルは `C:/Users/karinto/AppData/Local/Temp/` に置き、使い終わったら消す
 
@@ -52,13 +53,28 @@ lenovo は、ユーザーが今使っている Windows 11 の ThinkPad である
 
 ## lenovo-interactive が通らないとき
 
-内側の sshd (スケジュールタスク `LenovoInteractiveSshd`) は、黙って止まることがある。`Connection closed` で、`lenovo-interactive-run` は 255 で終わる。
+内側の sshd は、トレイのアプリ `lenovo-interactive-tray.exe` が画面を出さずに起動して見張る。アプリは、スケジュールタスク `LenovoInteractiveSshd` が起動する。
+
+- sshd が止まると、アプリが 5 秒後に起動し直す。続けてすぐに (60 秒未満で) 止まると、間を 10・20・40・80・160・300 秒と延ばす。60 秒以上動いてから止まると、数え直す
+- アプリが終わると、sshd も終わる。タスクはアプリを起動し直さない
+- アプリがあるフォルダは `C:/Users/karinto/AppData/Local/lenovo-interactive-sshd/` である。同じフォルダの `tray.log` に、sshd の起動と終了 (終了コード、動いた秒数) と、起動し直すまで待つ秒数が書かれる。sshd 自身のエラーは、同じフォルダの `sshd.log` に書かれる (アプリが sshd に `-E <フォルダ>\sshd.log` を渡している)
+
+通らないとき (`Connection closed` で、`lenovo-interactive-run` が 255 で終わる) は、次の順に見る。
+
+1. タスクの状態を見る。`Ready` なら、アプリは終わっている。タスクを起動する
+2. タスクが動いていれば、`tray.log` で sshd の終了コードと動いた秒数を見る。sshd のエラーは `sshd.log` で見る
+   - 起動し直すのを待っていれば、その秒数だけ待ってからやり直す
+   - 続けて止まっている (アイコンが赤) なら、ユーザーに伝える。Claude はアプリのメニューを使えない
 
 ```bash
+ssh lenovo '(Get-ScheduledTask -TaskName LenovoInteractiveSshd).State'
 ssh lenovo 'Start-ScheduledTask -TaskName LenovoInteractiveSshd'
+ssh lenovo '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Content -Encoding UTF8 -Tail 20 C:/Users/karinto/AppData/Local/lenovo-interactive-sshd/tray.log'
 ```
 
-ユーザーがログオンしていない間は使えない。これは正常である。
+- アプリのアイコンは、利用者の画面の通知領域にある。緑は sshd が動いていること、黄は起動し直すのを待っていること、赤は続けて 3 回以上すぐに止まったことを表す
+- 🔴 **メニューの「終了する」を押さない。アプリを止めない。** アプリが終わると sshd も終わり、タスクはアプリを起動し直さないので、lenovo-interactive が使えなくなる
+- ユーザーがログオンしていない間は使えない。これは正常である
 
 ## 画面を撮る
 
