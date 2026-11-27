@@ -84,3 +84,7 @@ zsh/env.zsh.backup
 
 # --- Claude Code が切る作業用 worktree (中身は各ブランチのチェックアウト) ---
 .claude/worktrees/
+# html-share: ~/workspace/html-share の deploy/ が正。server.env は tailnet の名前と端末の名前を含むので持たない。
+#   再作成: ~/workspace/html-share/deploy/README.md の手順 2・3
+.config/html-share/
+.config/systemd/user/html-share.service
