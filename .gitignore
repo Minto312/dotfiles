@@ -59,6 +59,8 @@ zsh/env.zsh.backup
 
 # --- herdr が ~/.agents 以下に自前でインストールするスキル (dotfiles 側では dangling link になる) ---
 .claude/skills/herdr
+# --- html-share: ~/workspace/html-share の skills/html-share へのリンク (dotfiles 側では dangling link になる) ---
+.claude/skills/html-share
 
 # --- systemd の enable 状態 (symlink)。unit 本体のみ管理する ---
 .config/systemd/user/*.target.wants/
