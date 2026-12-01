@@ -14,15 +14,18 @@ return {
       end
     end),
   },
-  -- テキストのペーストは Ctrl+V と Ctrl+Shift+V。
+  -- Ctrl+V: 文字があれば文字を、画像だけなら画像 (develop に送ってパス) を貼る (paste.lua)。
   -- Ctrl+V をそのまま送ると、Claude Code はクリップボードの画像を探しに行く
-  -- (tmux 経由では手元の画像は見えない)。利用者の希望で、通常の貼り付けにした (2026-11-24)。
+  -- (tmux 経由では手元の画像は見えない)。利用者の希望で、wezterm 側で貼るようにした (2026-11-24)。
   -- ⚠ これで herdr --remote の画像の貼り付け (keys.remote_image_paste、既定 "ctrl+v") は効かなくなる。
   {
     key = 'v',
     mods = 'CTRL',
-    action = wezterm.action.PasteFrom('Clipboard'),
+    action = wezterm.action_callback(function(window, pane)
+      require("paste").paste(window, pane)
+    end),
   },
+  -- Ctrl+Shift+V: 種類を調べずに文字だけを貼る
   {
     key = 'v',
     mods = 'CTRL|SHIFT',
