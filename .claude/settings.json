@@ -1,11 +1,21 @@
 {
   "env": {
-    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+    "EDITOR": "nvim",
+    "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL": "claude-sonnet-5-5",
+    "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN": "1"
   },
+  "includeCoAuthoredBy": false,
   "permissions": {
     "defaultMode": "auto"
   },
-  "model": "opus[1m]",
+  "skillOverrides": {
+    "lllm": "off",
+    "mutagen-sync": "off",
+    "slide-deck": "off",
+    "slidecraft": "off",
+    "raim-slides": "off"
+  },
   "hooks": {
     "Notification": [
       {
@@ -13,7 +23,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/scripts/notify.sh notify"
+            "command": "f=\"$HOME/.claude/scripts/notify.sh\"; [ -f \"$f\" ] || exit 0; exec bash \"$f\" notify"
+          },
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook notify",
+            "timeout": 10
           }
         ]
       }
@@ -24,7 +39,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash '/home/karinto/.claude/hooks/herdr-agent-state.sh' session",
+            "command": "f=\"$HOME/.claude/hooks/herdr-agent-state.sh\"; [ -f \"$f\" ] || exit 0; exec bash \"$f\" session",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook idle",
             "timeout": 10
           }
         ]
@@ -36,7 +56,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/scripts/notify.sh stop"
+            "command": "f=\"$HOME/.claude/scripts/notify.sh\"; [ -f \"$f\" ] || exit 0; exec bash \"$f\" stop"
+          },
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook stop",
+            "timeout": 10
           }
         ]
       }
@@ -47,7 +72,53 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/scripts/notify.sh prompt"
+            "command": "f=\"$HOME/.claude/scripts/notify.sh\"; [ -f \"$f\" ] || exit 0; exec bash \"$f\" prompt"
+          },
+          {
+            "type": "command",
+            "command": "f=\"$HOME/workspace/raim/scripts/ws-inbox/wsinbox.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\" hook",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook working",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/home/karinto/.local/bin/agent-web-question-hook || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook working",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook end",
+            "timeout": 10
           }
         ]
       }
@@ -60,12 +131,12 @@
   },
   "enabledPlugins": {
     "commit-commands@claude-plugins-official": false,
-    "frontend-design@claude-plugins-official": true,
-    "github@claude-plugins-official": true,
+    "frontend-design@claude-plugins-official": false,
+    "github@claude-plugins-official": false,
     "playwright@claude-plugins-official": false,
     "rust-analyzer-lsp@claude-plugins-official": true,
     "drawio@drawio": true,
-    "ppt-master@ppt-master": true
+    "ppt-master@ppt-master": false
   },
   "extraKnownMarketplaces": {
     "claude-code-plugins": {
@@ -89,6 +160,11 @@
   },
   "language": "日本語",
   "effortLevel": "high",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "high"
+    }
+  },
   "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
   "theme": "dark",
