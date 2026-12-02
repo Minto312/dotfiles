@@ -31,6 +31,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "idle_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" Notification",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -48,6 +58,22 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" SessionStart",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" watch",
+            "timeout": 28900,
+            "asyncRewake": true
+          }
+        ]
       }
     ],
     "Stop": [
@@ -62,6 +88,22 @@
             "type": "command",
             "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook stop",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" Stop",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" watch",
+            "timeout": 28900,
+            "asyncRewake": true
           }
         ]
       }
@@ -82,6 +124,16 @@
           {
             "type": "command",
             "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook working",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" UserPromptSubmit",
             "timeout": 10
           }
         ]
@@ -106,6 +158,16 @@
           {
             "type": "command",
             "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook working",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" PostToolUse",
             "timeout": 10
           }
         ]
