@@ -64,6 +64,10 @@ tmux capture-pane -p -J -t "$pane" -S -200
 
 Claude は、全体の設定 (`~/.claude/settings.json`) のフックで、ペインの `@agent_state` に状態を書き込む (どう起動しても付く)。値は `working` (作業中)・`blocked` (確認や質問の画面で止まっている)・`done` (見ていないうちに終わった)・`idle` (待機)。
 
+- フックは、返答を終えた時刻 (`@agent_stopped`) と確認の画面で止まった時刻 (`@agent_blocked`) もペインに書く。tmux のサーバーの中で動く巡回 (`orchestrate` スキル) が、これでリーダーに知らせることを見分ける
+- フックは、ペインの `@agent_name` を会話の ID ごとに `~/.local/state/tmux-agents/names/` に写し、名前の無いペインで同じ会話が開き直されたとき (develop の再起動の後など) に付け直す
+- 複数の作業役を 1 つの処理で待つときは、下の `wait_state` ではなく `~/.config/tmux/bin/tmux-agents wait <秒> <ペイン>...` を使う (どれかが `idle`・`done`・`blocked` になるか、ペインが無くなると終わる)
+
 ```bash
 # 状態を待つ関数: wait_state <ペイン> <秒> <状態...>。どれかになれば 0、時間切れなら 1 で終わる
 wait_state() { local p=$1 t=$2; shift 2; local end=$((SECONDS + t)) s w
@@ -101,6 +105,7 @@ tmux send-keys -t "$pane" Enter
 ~/.config/tmux/bin/tmux-agents restart "$pane" xhigh   # effort を変える。keep は今のまま、default は既定
 ```
 
+- Bash の `run_in_background` の処理や `CronCreate` の予定が残っている Claude に `/exit` を送ると、「Background work is running」の確認の画面が出て、終了しない (2.1.331)。`1. Exit and stop tasks` (初めから選ばれている) を Enter で選ぶと、それらを止めて終了する。Escape は `3. Stay` と同じで、終了しない
 - zsh の別名 `claude` は、先に `--effort high` を付ける。`--effort` が 2 つあると後に書いたほうが効くので、送ったコマンドの `--effort` が使われる (2026-11-20 に、会話の記録 (JSONL) の各応答の `"effort"` で確かめた)
 - スマホの Claude アプリの一覧: 全体の設定の `remoteControlAtStartup` で、どの Claude も一覧に出る。作業役は `--settings '{"disableRemoteControl":true}'` を付けて起動し、一覧に出さない。リーダーと単独の Claude は `--rc '<ウィンドウ名>'` を付けて、ウィンドウ名で一覧に出す (同じウィンドウに 2 つ以上あれば `<ウィンドウ名> (<@agent_name>)`。手で打つときは、名前から `'` を除く)。`tmux-agents restart`・`restart-all` と、develop を再起動したあとに戻す `claude --resume` は、役割を見て自動で付ける (役割の引き方は `tmux-agents rc-plan`)。`--resume` は前の起動の扱いを引き継がないので、開き直すたびに付ける。一覧に出ているかは、`~/.claude/sessions/<pid>.json` の `bridgeSessionId` で分かる (null なら出ていない。2026-12-02 に、スマホの一覧と突き合わせて確かめた)
 - `tmux-agents restart` は、会話の ID を `~/.claude/sessions/<pid>.json` から、今の effort を会話の記録から取る。どちらも Claude Code の文書に書かれていない内部のファイルで、更新で変わることがある
@@ -108,6 +113,7 @@ tmux send-keys -t "$pane" Enter
 - 待つ処理は、Bash の `run_in_background` で動かし、終わった知らせを受けてから読む
 - 全体の設定で Claude Code の代替画面を切ってある (`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`) ので、`capture-pane -p -J -t "$pane" -S -<行数>` で画面から消えた返答も読める。この設定より前に起動した Claude は代替画面のままで、見えている画面しか読めない (`#{alternate_on}` が 1、`#{history_size}` が 0)。長い報告は PR の本文やファイルに書かせ、そちらを読む
 - `blocked` は、確認や質問の画面で止まっている。`capture-pane` で画面を読んでから、どう答えるかを決める (自分で決められなければユーザーに聞く)
+- Claude のペインに文を送る前に、`tmux display -p -t "$pane" '#{pane_current_command}'` が `claude` であることを確かめる。再起動の途中などで前面がシェル (`zsh`・`bash`) に戻っていると、シェルがその文を実行する
 - `send-keys` で指示を送るのは、自分が起動した作業役のペインだけにする。ユーザーが使っているペイン (`pane_active` と `window_active` が 1 で、`session_attached` が 1 以上) や、入力欄にユーザーの入力があるペインには送らない
 
 ## 閉じる
