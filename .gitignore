@@ -28,6 +28,7 @@ zsh/env.zsh.backup
 .config/discord-notify/
 .config/resource-audit/
 .config/shared-browser/
+.config/cloudflare-api-token
 .config/tldv-ingest/
 .config/systemd/user/openclaw-gateway.service
 .config/cra_anthropic_key
