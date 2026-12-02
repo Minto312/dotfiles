@@ -102,7 +102,7 @@ tmux send-keys -t "$pane" Enter
 ```
 
 - zsh の別名 `claude` は、先に `--effort high` を付ける。`--effort` が 2 つあると後に書いたほうが効くので、送ったコマンドの `--effort` が使われる (2026-11-20 に、会話の記録 (JSONL) の各応答の `"effort"` で確かめた)
-- スマホの Claude アプリの一覧: 全体の設定の `remoteControlAtStartup` で、どの Claude も一覧に出る。作業役は `--settings '{"disableRemoteControl":true}'` を付けて起動し、一覧に出さない。リーダーと単独の Claude は `--rc '<ウィンドウ名>'` を付けて、ウィンドウ名で一覧に出す (同じウィンドウに 2 つ以上あれば `<ウィンドウ名> (<@agent_name>)`)。`tmux-agents restart`・`restart-all` と、develop を再起動したあとに戻す `claude --resume` は、役割を見て自動で付ける (役割の引き方は `tmux-agents rc-plan`)。`--resume` は前の起動の扱いを引き継がないので、開き直すたびに付ける。一覧に出ているかは、`~/.claude/sessions/<pid>.json` の `bridgeSessionId` で分かる (null なら出ていない。2026-12-02 に、スマホの一覧と突き合わせて確かめた)
+- スマホの Claude アプリの一覧: 全体の設定の `remoteControlAtStartup` で、どの Claude も一覧に出る。作業役は `--settings '{"disableRemoteControl":true}'` を付けて起動し、一覧に出さない。リーダーと単独の Claude は `--rc '<ウィンドウ名>'` を付けて、ウィンドウ名で一覧に出す (同じウィンドウに 2 つ以上あれば `<ウィンドウ名> (<@agent_name>)`。手で打つときは、名前から `'` を除く)。`tmux-agents restart`・`restart-all` と、develop を再起動したあとに戻す `claude --resume` は、役割を見て自動で付ける (役割の引き方は `tmux-agents rc-plan`)。`--resume` は前の起動の扱いを引き継がないので、開き直すたびに付ける。一覧に出ているかは、`~/.claude/sessions/<pid>.json` の `bridgeSessionId` で分かる (null なら出ていない。2026-12-02 に、スマホの一覧と突き合わせて確かめた)
 - `tmux-agents restart` は、会話の ID を `~/.claude/sessions/<pid>.json` から、今の effort を会話の記録から取る。どちらも Claude Code の文書に書かれていない内部のファイルで、更新で変わることがある
 - すべての Claude をまとめて再起動するときは、`restart-claude` スキルを使う
 - 待つ処理は、Bash の `run_in_background` で動かし、終わった知らせを受けてから読む

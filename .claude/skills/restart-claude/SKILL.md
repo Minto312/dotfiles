@@ -55,8 +55,8 @@ description: develop の tmux で動いている Claude Code をすべて再起�
 - Bash ツールの処理が残っていない (`run_in_background` で CI などを待っている Claude を再起動すると、終わった知らせが届かなくなる)
 - ユーザーが使っていない: そのペインを表示していない (依頼したペインは除く)、入力欄に入力がない
 
-再起動は、`/exit` で終わらせ、同じペインで `claude --resume <会話の ID> [--effort <段階>]` を打つ。作業役には `--settings '{"disableRemoteControl":true}'` (スマホの Claude アプリの一覧に出さない)、リーダーと単独には `--rc '<ウィンドウ名>'` (その名前で一覧に出す) を足す。ペインの ID・`@agent_name`・会話は変わらない。ペインのプロセスが直接 claude のペインは、シェルを起動し直してから打つ。
+再起動は、`/exit` で終わらせ、同じペインで `claude --resume <会話の ID> [--effort <段階>]` を打つ。作業役には `--settings '{"disableRemoteControl":true}'` (スマホの Claude アプリの一覧に出さない)、リーダーと単独には `--rc '<ウィンドウ名>'` (その名前で一覧に出す。名前から `'` などの引用符を除く) を足す。ペインの ID・`@agent_name`・会話は変わらない。ペインのプロセスが直接 claude のペインは、シェルを起動し直してから打つ。
 
 ## 途中で止める
 
-`pgrep -af 'tmux-agents restart'` で pid を確かめてから `kill` する (`pkill -f` は自分のシェルに一致して落ちる)。止めても、再起動の途中のペインはそのまま進む。
+`pgrep -af 'tmux-agents restart'` で pid を確かめてから `kill` する (`pkill -f` は自分のシェルに一致して落ちる)。`restart-all` は、裏で動かすリーダーと単独の処理も同じ引数で並ぶ。親 (親の pid が `restart-all` でないもの、`ps -o pid,ppid,args`) を止めると、裏の処理も止まる。止めても、再起動の途中のペインはそのまま進む。`restart-all` は二重には動かない (2 つ目は始めずに終わる)。
