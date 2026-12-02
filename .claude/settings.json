@@ -70,7 +70,7 @@
           {
             "type": "command",
             "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" watch",
-            "timeout": 28900,
+            "timeout": 1728100,
             "asyncRewake": true
           }
         ]
@@ -102,7 +102,7 @@
           {
             "type": "command",
             "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" watch",
-            "timeout": 28900,
+            "timeout": 1728100,
             "asyncRewake": true
           }
         ]
