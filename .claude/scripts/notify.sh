@@ -17,6 +17,11 @@
 # 「blocked」の push は Claude Code 本体が自動で出す (settings.json の
 # inputNeededNotifEnabled)。ここで面倒を見るのは「done」側だけ。
 #
+# 2 は人が始めたターンだけが対象。ターンの指示が <task-notification> で始まるもの
+# (裏の作業の完了・asyncRewake のフックが会話を起こしたターン。Agency の文で起こした
+# ターンもこれ) では Stop を止めない。止めると、そのターンの最後の応答が通知の文に
+# なり、起こした側 (Agency の返事など) が受け取る応答が変わるため。
+#
 # (以前は zellij タブ名も書き換えていたが、hook 発火時の active タブが claude の
 #  タブとは限らず、無関係なタブをリネームしてしまうため撤去した)
 
@@ -48,13 +53,49 @@ jqr() { jq -r "${1} // \"\"" <<<"$input" 2>/dev/null || true; }
 # session_id をファイル名に使える形に
 sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9_-' '_'; }
 
+# 会話の記録 ($1) の中で、今のターンの応答が PushNotification を呼んだか。
+# 今のターンは、記録の最後のターンの終わりより後の行とする。ターンの終わりは、system の
+# turn_duration (ターンが本当に終わったときだけ書かれる。Stop が止められた続きの間は書かれない) か、
+# Escape で止めたときの「[Request interrupted by user」で始まる人の行。prompt_id では区切らない
+# (人がターンの途中で指示を足すと prompt_id が変わるが、ターンは続いていて、その前の呼び出しも数える)。
+# 末尾の 4 MiB だけを読む (途中で切れた最初の行は fromjson? で捨てる)。
+# 以前は記録の末尾 40 行に PushNotification の文字列があるかを見ていたので、前のターンの
+# 呼び出しや、ツールの一覧・文の中の同じ文字列でも「呼んだ」になっていた。
+called_push() {
+  local tp="$1"
+  [[ -r "$tp" ]] || return 1
+  tail -c 4194304 "$tp" 2>/dev/null | jq -Rn '
+    def texts: (.message.content? // "") | if type == "string" then . elif type == "array" then (.[]? | objects | .text? // empty) else empty end;
+    reduce (inputs | fromjson? | objects) as $l (false;
+      if $l.type == "system" and $l.subtype == "turn_duration" then false
+      elif $l.type == "user" and any($l | texts; startswith("[Request interrupted by user")) then false
+      elif $l.type == "assistant"
+        and any(($l.message.content? // [] | if type == "array" then .[] else empty end);
+                type == "object" and .type == "tool_use" and .name == "PushNotification") then true
+      else . end)' 2>/dev/null | grep -qx true
+}
+
 case "$event" in
   prompt)
     sid=$(jqr '.session_id')
     [[ -n "$sid" ]] || exit 0
     mkdir -p "$STATE_DIR" 2>/dev/null || exit 0
-    printf '%s %s\n' "$(date +%s)" "$(jqr '.prompt_id')" \
-      >"$STATE_DIR/$(sanitize "$sid").start" 2>/dev/null || true
+    start_file="$STATE_DIR/$(sanitize "$sid").start"
+    prompt_id=$(jqr '.prompt_id')
+    # 同じ prompt_id の指示がもう一度来たとき (ターンの途中に裏の処理の完了が queued_command として
+    # 届き、UserPromptSubmit がもう一度動く) は書き直さない。始まりの時刻も、人のターンかどうかも、
+    # 最初の指示のものを残す。自動で始まるターンには新しい prompt_id が付く (2.1.333 で確かめた)
+    if [[ -n "$prompt_id" && -r "$start_file" ]]; then
+      recorded=""
+      read -r _ recorded _ <"$start_file" || true
+      [[ "$recorded" == "$prompt_id" ]] && exit 0
+    fi
+    # 人が始めたターン (user) か、自動で始まったターン (auto) か
+    who=user
+    [[ "$(jqr '.prompt')" == "<task-notification>"* ]] && who=auto
+    # prompt_id が無いときは - を書く (空にすると欄がずれる)
+    printf '%s %s %s\n' "$(date +%s)" "${prompt_id:--}" "$who" \
+      >"$start_file" 2>/dev/null || true
     # 放置された state を掃除
     find "$STATE_DIR" -type f -mtime +2 -delete 2>/dev/null || true
     exit 0
@@ -82,9 +123,15 @@ case "$event" in
     start_file="$STATE_DIR/$key.start"
     [[ -r "$start_file" ]] || exit 0
 
-    started=""; prompt_id=""
-    read -r started prompt_id <"$start_file" || true
+    started=""; prompt_id=""; who=""
+    read -r started prompt_id who <"$start_file" || true
     [[ "$started" =~ ^[0-9]+$ ]] || exit 0
+    [[ "$prompt_id" == "-" ]] && prompt_id=""
+    # 自動で始まったターンでは止めない (冒頭の説明)。古い形式 (欄が 2 つ) の記録は人のターンとして扱う
+    [[ "$who" == "auto" ]] && exit 0
+    # 記録した指示とは別のターンの Stop (指示のフックが動かなかった) では、かかった時間が分からないので止めない
+    stop_prompt=$(jqr '.prompt_id')
+    [[ -n "$stop_prompt" && -n "$prompt_id" && "$stop_prompt" != "$prompt_id" ]] && exit 0
     elapsed=$(( $(date +%s) - started ))
     (( elapsed >= MIN_SEC )) || exit 0
 
@@ -96,7 +143,7 @@ case "$event" in
     fi
 
     # このターン中に Claude が自分から PushNotification を呼んでいたら任せる
-    if [[ -r "$tp" ]] && tail -n 40 "$tp" 2>/dev/null | grep -q 'PushNotification'; then
+    if called_push "$tp"; then
       printf '%s' "$marker" >"$done_file" 2>/dev/null || true
       exit 0
     fi
