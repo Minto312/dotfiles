@@ -25,6 +25,10 @@
 # どちらも分からなければ --effort を付けない (戻すと別名の high になる)。
 # sessions/<pid>.json と会話の記録の形は文書に書かれていない内部のものなので、Claude Code の更新で変わりうる。
 # 会話の ID が分からない Claude のペインは、シェルだけを戻す。
+# スマホの Claude アプリの一覧 (Remote Control) に出すかと、出す名前も、保存したときの役割で引数にする
+# (`tmux-agents rc-plan`)。作業役は `--settings '{"disableRemoteControl":true}'` で一覧に出さず、リーダーと単独は
+# `--rc '<ウィンドウ名>'` でその名前で出す。名前から tmux-resurrect の sed の置換を壊す文字 (, & \ など) は除き、
+# claude-resume は claude resume にしてある。
 set -uo pipefail
 
 plugins_dir="${XDG_DATA_HOME:-$HOME/.local/share}/tmux/plugins"
@@ -71,21 +75,29 @@ save_hook() {
 
   # このサーバーのペインごとに、Claude の会話の ID と effort を引く (セッション名・ウィンドウ番号・ペイン番号・会話の ID・effort)。
   # ペインの ID や sessions/<pid>.json の tmux の欄では引かない。ほかの tmux のサーバーのペインと番号がぶつかる
-  local s w p pid c id eff
-  tmux list-panes -a -F "#{session_name}	#{window_index}	#{pane_index}	#{pane_pid}" |
-    while IFS=$'\t' read -r s w p pid; do
+  # スマホの Claude アプリの一覧での扱い (作業役は出さない、リーダーと単独はウィンドウ名で出す) も、ここで引いて引数にする
+  local s w p pane pid c id eff role rcname args plan
+  # TA_SOCKET_PATH は外す (list-panes と同じ、保存しているサーバーを調べるため)
+  plan="$(TA_SOCKET_PATH= "$ta" rc-plan 2>/dev/null)"
+  tmux list-panes -a -F "#{session_name}	#{window_index}	#{pane_index}	#{pane_id}	#{pane_pid}" |
+    while IFS=$'\t' read -r s w p pane pid; do
       IFS=$'\t' read -r c id eff _ < <("$ta" claude "$pid" 2>/dev/null) || continue
-      [ "$eff" = - ] && eff=""
-      printf '%s\t%s\t%s\t%s\t%s\n' "$s" "$w" "$p" "$id" "$eff"
+      args=""
+      [ "$eff" = - ] || args=" --effort $eff"
+      IFS=$'\t' read -r _ role rcname < <(awk -F'\t' -v p="$pane" '$1 == p' <<<"$plan")
+      if [ "$role" = worker ]; then args+=" --settings '{\"disableRemoteControl\":true}'"
+      elif [ -n "$rcname" ]; then args+=" --rc '$rcname'"
+      fi
+      printf '%s\t%s\t%s\t%s\t%s\n' "$s" "$w" "$p" "$id" "$args"
     done >"$map"
 
   # 保存したファイルの pane の行: 種類・セッション名・ウィンドウ番号・…・ペイン番号 (6)・…・前面のコマンド (10)・:引数 (11)。
   # 子プロセスが 2 つ以上あると、引数が改行で続きの行に分かれるので、種類の分からない行は捨てる
   awk -F'\t' -v OFS='\t' '
-    NR == FNR { id[$1 FS $2 FS $3] = $4; eff[$1 FS $2 FS $3] = $5; next }
+    NR == FNR { id[$1 FS $2 FS $3] = $4; args[$1 FS $2 FS $3] = $5; next }
     $1 == "pane" {
       k = $2 FS $3 FS $6
-      if (k in id) { $10 = "claude"; $11 = ":claude-resume " id[k] (eff[k] != "" ? " --effort " eff[k] : "") }
+      if (k in id) { $10 = "claude"; $11 = ":claude-resume " id[k] args[k] }
       else if ($10 == "claude") $11 = ":"
       print; next
     }
