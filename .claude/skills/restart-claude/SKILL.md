@@ -55,7 +55,7 @@ description: develop の tmux で動いている Claude Code をすべて再起�
 - Bash ツールの処理が残っていない (`run_in_background` で CI などを待っている Claude を再起動すると、終わった知らせが届かなくなる)
 - ユーザーが使っていない: そのペインを表示していない (依頼したペインは除く)、入力欄に入力がない
 
-再起動は、`/exit` で終わらせ、同じペインで `claude --resume <会話の ID> [--effort <段階>]` を打つ。ペインの ID・`@agent_name`・会話は変わらない。ペインのプロセスが直接 claude のペインは、シェルを起動し直してから打つ。
+再起動は、`/exit` で終わらせ、同じペインで `claude --resume <会話の ID> [--effort <段階>]` を打つ。作業役には `--settings '{"disableRemoteControl":true}'` (スマホの Claude アプリの一覧に出さない)、リーダーと単独には `--rc '<ウィンドウ名>'` (その名前で一覧に出す) を足す。ペインの ID・`@agent_name`・会話は変わらない。ペインのプロセスが直接 claude のペインは、シェルを起動し直してから打つ。
 
 ## 途中で止める
 

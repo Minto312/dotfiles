@@ -7,6 +7,7 @@
 #   tmux-agents summary [socket_path]   ステータス行の右端の集計
 #   tmux-agents panes                   Claude のペインを、役割 (leader・worker・single) と一緒に一覧にする
 #   tmux-agents claude <pane_pid>       ペインの Claude の pid・会話の ID・effort・作業ディレクトリ (tmux-restore も使う)
+#   tmux-agents rc-plan                 Claude のペインごとに、役割とスマホの Claude アプリの一覧の名前 (作業役は空) (tmux-restore も使う)
 #   tmux-agents restart <pane> [keep|default|<段階>]
 #                                       Claude を、待機になるのを待ってから終了し、同じ会話を開き直す
 #   tmux-agents restart-workers <leader_pane>
@@ -111,6 +112,38 @@ panes_list() {
       }'
 }
 
+# スマホの Claude アプリの一覧 (Remote Control) での扱いを、Claude のペインごとに「ペイン ID TAB 役割 TAB 一覧の名前」で
+# 出力する。作業役は一覧に出さない (名前は空)。リーダーと単独は、ウィンドウ名を一覧の名前にする。リーダーか単独の Claude が
+# 同じウィンドウに 2 つ以上あるときは、`<ウィンドウ名> (<@agent_name>)` (名前が無ければ `(p<ペインの番号>)`) にして見分ける。
+# 名前から ' " \ , & ` $ を除く。シェルに打ち込むときの引用符と、tmux-resurrect が戻すときの sed の置換を壊さないため
+rc_plan() {
+  panes_list | awk -F'\t' -v OFS='\t' '
+    {
+      n++; p[n] = $1; r[n] = $2; nm[n] = $4; wn[n] = $6
+      w[n] = $3; sub(/\.[0-9]+$/, "", w[n]); i[n] = $3; sub(/.*\./, "", i[n])
+      if ($2 != "worker") c[w[n]]++
+    }
+    END {
+      for (k = 1; k <= n; k++) {
+        name = ""
+        if (r[k] != "worker") {
+          name = wn[k]
+          if (c[w[k]] > 1) name = name " (" (nm[k] != "-" ? nm[k] : "p" i[k]) ")"
+          gsub(/["\\,&`$'"'"']/, "", name)
+        }
+        print p[k], r[k], name
+      }
+    }'
+}
+
+# 役割と一覧の名前から、claude に付ける引数を出力する (先頭に空白)。rc_args <役割> <名前>
+# 作業役は、その会話だけ Remote Control を切る (全体の設定の remoteControlAtStartup より、--settings が優先する)
+rc_args() {
+  if [ "$1" = worker ]; then printf '%s' " --settings '{\"disableRemoteControl\":true}'"
+  elif [ -n "$2" ]; then printf " --rc '%s'" "$2"
+  fi
+}
+
 # 入力欄にユーザーの入力があれば 0。入力欄は画面の最後の ❯ の行。薄い文字 (ESC[2m) は入力の候補なので数えない
 has_input() {
   local line
@@ -174,7 +207,7 @@ wait_ready() {
 # 1 つのペインの Claude を再起動する。restart_pane <ペイン> <keep|default|段階> [待つ秒]。結果を 1 行出力する。
 # 待つ秒が 0 なら、再起動できない状態のときは待たずに飛ばす
 restart_pane() {
-  local p="$1" mode="${2:-keep}" wait="${3:-${TA_WAIT:-3600}}" pid c id eff cwd direct=0 i cmd newc newid sh perm
+  local p="$1" mode="${2:-keep}" wait="${3:-${TA_WAIT:-3600}}" pid c id eff cwd direct=0 i cmd newc newid sh perm role rcname rc
   local -a cdir=()
   pid="$(t display -p -t "$p" '#{pane_pid}' 2>/dev/null)" || { say "$p: ペインが無い"; return 1; }
   claude_pid "$pid" >/dev/null || { say "$p: Claude が動いていない"; return 1; }
@@ -202,6 +235,9 @@ restart_pane() {
     $0 == "--permission-mode" { n = 1 }
     /^--permission-mode=[a-zA-Z]+$/ { printf " %s", $0 }')"
   [[ "$perm" =~ ^(\ --dangerously-skip-permissions|\ --permission-mode[\ =][a-zA-Z]+)*$ ]] || perm=""
+  # スマホの一覧での扱い (作業役は出さない、リーダーと単独はウィンドウ名で出す)。終了する前に、動いている Claude から役割を引く
+  IFS=$'\t' read -r _ role rcname < <(rc_plan | awk -F'\t' -v p="$p" '$1 == p')
+  rc="$(rc_args "$role" "$rcname")"
 
   [ "$direct" = 1 ] && t set -p -t "$p" remain-on-exit on
   t send-keys -t "$p" -l "/exit"
@@ -233,7 +269,7 @@ restart_pane() {
 
   cmd="claude --resume $id"
   [ -n "$eff" ] && cmd+=" --effort $eff"
-  cmd+="$perm"
+  cmd+="$perm$rc"
   [ "$cwd" = - ] || [ "$(t display -p -t "$p" '#{pane_current_path}')" = "$cwd" ] || cmd="cd $(printf %q "$cwd") && $cmd"
   t set -p -t "$p" @agent_state starting   # 起動すると SessionStart のフックが idle にする
   t send-keys -t "$p" -l "$cmd"
@@ -246,7 +282,7 @@ restart_pane() {
   newid="$(jq -r '.sessionId // empty' "$cfg/sessions/$newc.json" 2>/dev/null)"
   [ "$(t display -p -t "$p" '#{@agent_state}')" = idle ] || { say "$p: 起動したが待機にならない (会話 $id)"; return 1; }
   [ "$newid" = "$id" ] || { say "$p: 起動したが会話が違う ($id のはずが ${newid:-不明})"; return 1; }
-  say "$p: 再起動した (会話 $id、effort ${eff:-既定})"
+  say "$p: 再起動した (会話 $id、effort ${eff:-既定}、$([ "$role" = worker ] && echo 'スマホの一覧に出さない' || echo "スマホの一覧の名前 ${rcname:-不明}"))"
 }
 
 # リーダーと同じウィンドウの作業役を、並べて再起動する。作業中の作業役は待たずに外す。
@@ -403,6 +439,8 @@ case "$cmd" in
     ;;
 
   panes) panes_list ;;
+
+  rc-plan) rc_plan ;;
 
   claude)
     c="$(claude_pid "${1:?pane_pid が要る}")" || exit 1
