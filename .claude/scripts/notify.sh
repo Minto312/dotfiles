@@ -53,24 +53,26 @@ jqr() { jq -r "${1} // \"\"" <<<"$input" 2>/dev/null || true; }
 # session_id をファイル名に使える形に
 sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9_-' '_'; }
 
-# 会話の記録 ($1) の中で、ターン $2 (prompt_id) の応答が PushNotification を呼んだか。
-# 記録の各行のうち、人の指示・ツールの結果・待ち行列の行 (type が user / queue-operation)
-# は promptId を持つ。応答の行 (assistant) は持たないので、直前のそれらの行の promptId を
-# その応答のターンとみなす。末尾の 4 MiB だけを読む (途中で切れた最初の行は fromjson? で捨てる)。
+# 会話の記録 ($1) の中で、今のターンの応答が PushNotification を呼んだか。
+# 今のターンは、記録の最後のターンの終わりより後の行とする。ターンの終わりは、system の
+# turn_duration (ターンが本当に終わったときだけ書かれる。Stop が止められた続きの間は書かれない) か、
+# Escape で止めたときの「[Request interrupted by user」で始まる人の行。prompt_id では区切らない
+# (人がターンの途中で指示を足すと prompt_id が変わるが、ターンは続いていて、その前の呼び出しも数える)。
+# 末尾の 4 MiB だけを読む (途中で切れた最初の行は fromjson? で捨てる)。
 # 以前は記録の末尾 40 行に PushNotification の文字列があるかを見ていたので、前のターンの
 # 呼び出しや、ツールの一覧・文の中の同じ文字列でも「呼んだ」になっていた。
 called_push() {
-  local tp="$1" prompt="$2"
-  [[ -r "$tp" && -n "$prompt" ]] || return 1
-  tail -c 4194304 "$tp" 2>/dev/null | jq -Rn --arg p "$prompt" '
-    reduce (inputs | fromjson? | objects) as $l ({turn: null, hit: false};
-      if ($l.type == "user" or $l.type == "queue-operation") and ($l.promptId | type) == "string" then
-        .turn = $l.promptId
-      elif $l.type == "assistant" and .turn == $p
+  local tp="$1"
+  [[ -r "$tp" ]] || return 1
+  tail -c 4194304 "$tp" 2>/dev/null | jq -Rn '
+    def texts: (.message.content? // "") | if type == "string" then . elif type == "array" then (.[]? | objects | .text? // empty) else empty end;
+    reduce (inputs | fromjson? | objects) as $l (false;
+      if $l.type == "system" and $l.subtype == "turn_duration" then false
+      elif $l.type == "user" and any($l | texts; startswith("[Request interrupted by user")) then false
+      elif $l.type == "assistant"
         and any(($l.message.content? // [] | if type == "array" then .[] else empty end);
-                type == "object" and .type == "tool_use" and .name == "PushNotification") then
-        .hit = true
-      else . end) | .hit' 2>/dev/null | grep -qx true
+                type == "object" and .type == "tool_use" and .name == "PushNotification") then true
+      else . end)' 2>/dev/null | grep -qx true
 }
 
 case "$event" in
@@ -78,11 +80,22 @@ case "$event" in
     sid=$(jqr '.session_id')
     [[ -n "$sid" ]] || exit 0
     mkdir -p "$STATE_DIR" 2>/dev/null || exit 0
+    start_file="$STATE_DIR/$(sanitize "$sid").start"
+    prompt_id=$(jqr '.prompt_id')
+    # 同じ prompt_id の指示がもう一度来たとき (ターンの途中に裏の処理の完了が queued_command として
+    # 届き、UserPromptSubmit がもう一度動く) は書き直さない。始まりの時刻も、人のターンかどうかも、
+    # 最初の指示のものを残す。自動で始まるターンには新しい prompt_id が付く (2.1.333 で確かめた)
+    if [[ -n "$prompt_id" && -r "$start_file" ]]; then
+      recorded=""
+      read -r _ recorded _ <"$start_file" || true
+      [[ "$recorded" == "$prompt_id" ]] && exit 0
+    fi
     # 人が始めたターン (user) か、自動で始まったターン (auto) か
     who=user
     [[ "$(jqr '.prompt')" == "<task-notification>"* ]] && who=auto
-    printf '%s %s %s\n' "$(date +%s)" "$(jqr '.prompt_id')" "$who" \
-      >"$STATE_DIR/$(sanitize "$sid").start" 2>/dev/null || true
+    # prompt_id が無いときは - を書く (空にすると欄がずれる)
+    printf '%s %s %s\n' "$(date +%s)" "${prompt_id:--}" "$who" \
+      >"$start_file" 2>/dev/null || true
     # 放置された state を掃除
     find "$STATE_DIR" -type f -mtime +2 -delete 2>/dev/null || true
     exit 0
@@ -113,6 +126,7 @@ case "$event" in
     started=""; prompt_id=""; who=""
     read -r started prompt_id who <"$start_file" || true
     [[ "$started" =~ ^[0-9]+$ ]] || exit 0
+    [[ "$prompt_id" == "-" ]] && prompt_id=""
     # 自動で始まったターンでは止めない (冒頭の説明)。古い形式 (欄が 2 つ) の記録は人のターンとして扱う
     [[ "$who" == "auto" ]] && exit 0
     # 記録した指示とは別のターンの Stop (指示のフックが動かなかった) では、かかった時間が分からないので止めない
@@ -129,7 +143,7 @@ case "$event" in
     fi
 
     # このターン中に Claude が自分から PushNotification を呼んでいたら任せる
-    if called_push "$tp" "$prompt_id"; then
+    if called_push "$tp"; then
       printf '%s' "$marker" >"$done_file" 2>/dev/null || true
       exit 0
     fi
