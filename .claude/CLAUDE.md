@@ -8,7 +8,7 @@
 
 私へのまとまった報告 (調査・分析・作業の結果) は，長さによらず，すべて html-share (develop の閲覧サイト) に HTML 1 枚で出してください．書き始める前に `html-share` スキルを読んでください．html-share は情報を伝えるためだけに使い，報告に判断点 (`### 判断:` の見出し・選択肢・推奨) を置きません．チャットには結論 (3 行以内)・URL・Agency に出した依頼だけを書きます．私への報告は claude.ai の Artifact には出しません (Codex や定期処理の報告と同じ場所にまとめ，閲覧範囲を元の資料と揃えるため)．
 
-私に決めてほしいこと (判断・質問) は，html-share ではなく Agency にまとめます (2026-12-13，私の決定)．会話に `mcp__agency__ask_owner` がある (Agency のチームのリーダーである) ときは，AskUserQuestion を使わずに `ask_owner` で 1 件ずつ出し (端末の前にいない私のスマホに届くため．報告の URL を添えてよい)，答えは `my_requests` で読んでください．`ask_owner` が無い会話では，AskUserQuestion で聞いてください．
+私に決めてほしいこと (判断・質問) は，html-share ではなく Agency にまとめます (2026-12-13，私の決定)．会話に `mcp__agency__ask_owner` がある (Agency のチームのリーダーである) ときは，AskUserQuestion を使わずに `ask_owner` で 1 件ずつ出し (端末の前にいない私のスマホに届くため．報告の URL を添えてよい)，答えは `my_requests` で読んでください．`ask_owner` が無い会話では，AskUserQuestion で聞いてください．AskUserQuestion もフックに断られるとき (Agency のチームに入る前に起動した会話など) は，質問を返答に書いて止まってください．
 
 調査・分析の結果を私に示す文書 (artifact・Markdown・Docs・チャットでのまとまった報告) は，集めた情報を並べたものではなく，私の判断に使えるインテリジェンスとして書いてください．次の 4A を満たしてください．
 
