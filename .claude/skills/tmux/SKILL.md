@@ -5,7 +5,7 @@ description: tmux のペインとウィンドウを見る・作る・操作す�
 
 # tmux — ペインとエージェントの操作
 
-ユーザーは、ふだんは Agency から操作し、develop の tmux のメインのセッション (`main`) にはつながない (2026-12-16 の決定)。tmux につなぐのは、コマンドを打つときに、専用のセッション `cmd` へ lenovo の WezTerm から ssh でつなぐときだけ。設定は `~/.config/tmux/tmux.conf` (dotfiles の `.config/tmux/`)、補助コマンドは `~/.config/tmux/bin/tmux-agents`。
+ユーザーは、ふだんは Agency から操作し、develop の tmux のメインのセッション (`main`) にはつながない (2026-12-16 の決定)。コマンドを打つときは、lenovo の WezTerm から専用のセッション `cmd` に ssh でつなぐ。設定は `~/.config/tmux/tmux.conf` (dotfiles の `.config/tmux/`)、補助コマンドは `~/.config/tmux/bin/tmux-agents`。
 
 ## 運用の決まり
 
@@ -113,7 +113,7 @@ tmux send-keys -t "$pane" Enter
 - すべての Claude をまとめて再起動するときは、`restart-claude` スキルを使う
 - 待つ処理は、Bash の `run_in_background` で動かし、終わった知らせを受けてから読む
 - 全体の設定で Claude Code の代替画面を切ってある (`CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`) ので、`capture-pane -p -J -t "$pane" -S -<行数>` で画面から消えた返答も読める。この設定より前に起動した Claude は代替画面のままで、見えている画面しか読めない (`#{alternate_on}` が 1、`#{history_size}` が 0)。長い報告は PR の本文やファイルに書かせ、そちらを読む
-- `blocked` は、確認や質問の画面で止まっている。`capture-pane` で画面を読んでから、どう答えるかを決める。作業役の画面は、`orchestrate` スキルの「巡回の知らせ」に従う (答えはリーダーが決めず、`ask_owner` で出す)。それ以外で自分で決められなければ、`ask_owner` でユーザーに聞く (`ask_owner` が無い会話は、全体の CLAUDE.md の「報告」に従う)。リーダー自身が許可の確認で止まったときの扱いは、`orchestrate` スキルの「確認の画面を Agency に出す」の末尾
+- `blocked` は、確認や質問の画面で止まっている。`capture-pane` で画面を読んでから、どう答えるかを決める。作業役の画面は、`orchestrate` スキルの「巡回の知らせ」に従う (答えはリーダーが決めず、`ask_owner` で出す)。それ以外で自分で決められなければ、`ask_owner` でユーザーに聞く (`ask_owner` が無い会話は、全体の CLAUDE.md の「報告」に従う)。許可の確認の画面の扱いは、`orchestrate` スキルの「確認の画面で止まったとき」(項目をキーで選ばない)
 - Claude のペインに文を送る前に、`tmux display -p -t "$pane" '#{pane_current_command}'` が `claude` であることを確かめる。再起動の途中などで前面がシェル (`zsh`・`bash`) に戻っていると、シェルがその文を実行する
 - `send-keys` で指示を送るのは、自分が起動した作業役のペインだけにする。ユーザーが使っているペイン (`pane_active` と `window_active` が 1 で、`session_attached` が 1 以上) や、入力欄にユーザーの入力があるペインには送らない
 
