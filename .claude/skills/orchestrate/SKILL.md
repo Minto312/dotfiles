@@ -204,7 +204,7 @@ develop を再起動すると、tmux-resurrect がペインを戻し、Claude �
 
 2026-12-12、ユーザーの決定。作業役は Agency のチームに入っていないので、作業役の質問の画面は、端末の前にいないユーザーに届かない。リーダーが出し直して、スマホに届ける。リーダーの会話に `ask_owner` が無いときは、先にそのウィンドウを Agency に入れる (「Agency に入れる」)。
 
-リーダー自身の質問と判断も、AskUserQuestion ではなく `ask_owner` で出す。Agency のチームのリーダーの会話では、AskUserQuestion はフック (agency-runtime 0.3.1 から) が断る。
+リーダー自身の質問と判断も、AskUserQuestion ではなく `ask_owner` で出す。`ask_owner` の文は、短い行と箇条書きに分ける。長い説明は `document` (Markdown) に見出しと箇条書きで書き、`context` に改行の無い長い段落を書かない (全体の CLAUDE.md の「報告」)。Agency のチームのリーダーの会話では、AskUserQuestion はフック (agency-runtime 0.3.1 から) が断る。
 
 作業役の質問の画面ではキーで選ばない。質問を取り消してから、答えを普通の文で送る。複数の問い・複数選択・自由入力も、この 1 つの経路で扱う。**迷うときと確かめられないときは、作業役に何も送らない** (依頼は開いたままにし、`reply` で聞き返す)。
 
@@ -218,7 +218,7 @@ develop を再起動すると、tmux-resurrect がペインを戻し、Claude �
    - `title`: 作業役の名前と、問いの要旨を 1 行で
    - `kind: proposal` と `options` (選択肢を同じ順に。作業役の推奨 (`(Recommended)` など) に `isRecommended: true`。リーダーは推奨を足さない) を使うのは、問いが 1 つで、選択肢から選ぶだけの問い (preview 付きの単一選択。自由入力の行が無い) のときに限る。端末で自由入力もできる問い (preview の無い問いには、どれも `Type something else` がある) は、`kind: question` で出し、選択肢と推奨の印を `context` に並べる
    - 問いが複数か、複数選択なら、問いと選択肢 (推奨の印を含む) を `context` か `document` に順に並べ、答え方 (問いごとに選んだもの、または文で) を書く
-   - `context` に、作業役の担当 (Issue・PR) と `tool_use_id` を書く
+   - `context` に、作業役の担当 (Issue・PR) と `tool_use_id` を書く。`context` は短い行と箇条書きにし、長い説明は `document` に書く
    - `blocks`: 作業役の名前
 3. 依頼の ID・作業役の名前とペインの ID・会話の ID・`tool_use_id` を記録する
 4. 答えが届いたら、送る前に確かめる
