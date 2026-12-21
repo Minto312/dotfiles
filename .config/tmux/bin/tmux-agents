@@ -30,7 +30,7 @@
 # また、ペインの @agent_name を会話の ID ごとのファイル (~/.local/state/tmux-agents/names/<会話の ID>) に写し、
 # 名前の無いペインで会話が開き直されたとき (develop の再起動の後の --resume など) に、SessionStart で付け直す
 #
-# 巡回 (orchestrate スキル): リーダーの Claude を動かさずに、このシェルが作業役を見て、知らせることがあるときだけ
+# 巡回 (orchestrate スキル): リーダーの Claude を動かさずに、このシェルが作業役と Agency の受信箱を見て、知らせることがあるときだけ
 # リーダーのペインに 1 行を打ち込む。何も無いときは、リーダーのトークンを使わない。
 #   - 対象は、@agent_name が leader のペインがあるウィンドウだけ。そのウィンドウのほかの Claude を作業役とみなす
 #   - 知らせること: 返答を終えた (idle・done で、Bash の処理が残っていない) 作業役と、確認や質問の画面で止まった
@@ -42,6 +42,14 @@
 #   - リーダーに打ち込むのは、リーダーが待機 (idle・done で、応答の途中でない) で、前面が Claude で、入力欄が見えて
 #     入力が無く、ユーザーが表示しておらず、再起動の途中 (@restart・@restarting) でないときだけ。そうでなければ
 #     その回は送らず、次の回にもう一度見る
+#   - Agency の受信箱: リーダーごとに、受け持つチームとメンバーを ~/.local/state/scrum/panes.tsv で引き (scrum-harness の
+#     振り分けと同じ)、そのメンバー宛てに queued で残る文 (talk/messages/<ID>.json) があれば、リーダーに 1 行を打ち込む。
+#     打ち込んだ入力の UserPromptSubmit のフックが、文を会話に入れる。待機が 8 時間を超えて watch が終わったリーダーに
+#     文を届けるため。打ち込むのは、送られてから TA_INBOX_GRACE 秒 (既定 60) 以上たち、expiresAt より前の文だけ。
+#     打ち込む条件は作業役の知らせと同じで、同じ回に作業役の知らせがあれば 1 行にまとめる。打ち込んだ文の ID は
+#     リーダーのペインの @patrol_inbox に書き、同じ文では 2 回打ち込まない。打ち込んだ後も queued のままなら、ログに
+#     1 回だけ書く。読むのは state・to・participant・at・expiresAt・id だけで、文の中身は読まず、ログにも書かない。
+#     state の場所は TA_SCRUM_DIR で変えられる (試験用)。無い・読めないときは何もしない
 #   - 送った知らせは ~/.local/state/tmux-agents/patrol.log に 1 行ずつ残す
 #   - 止めるときは tmux set -g @agent_patrol off (patrol-loop は動いたまま、何もしない)
 #   - wait は、動いている間、呼んだペイン (リーダー) の @waiting に「pid 対象のペイン...」を入れる。同じペインで
@@ -652,10 +660,83 @@ collect_events() {
   done < <(t list-panes -t "$win" -F '#{pane_id}	#{pane_pid}	#{@agent_name}')
 }
 
+# ---- 巡回: Agency の受信箱 (説明は冒頭) ----
+
+# scrum-harness の state。試験では TA_SCRUM_DIR で場所を変える
+scrum_dir="${TA_SCRUM_DIR:-$HOME/.local/state/scrum}"
+
+# 名前から宛先 (talkWith) を作る。scrum-harness の talkWithOf (src/talk/target.ts) と同じ
+talk_with_of() {
+  if [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$ ]]; then printf '%s' "$1"
+  else printf 'm-%s' "$(printf '%s' "$1" | sha256sum | cut -c1-12)"
+  fi
+}
+
+# リーダーのペインが受け持つチームとメンバーを、team と member に入れる。決まらなければ 1。
+# 引き方は scrum-harness の振り分け (~/.local/lib/scrum-harness-router/bin/scrum) と同じ:
+# ウィンドウの名前を panes.tsv の 1 列目で引き、2 列目がチーム、3 列目がメンバー。チームの state が無ければ決まらない
+leader_member() {
+  local map="$scrum_dir/panes.tsv" win line
+  team="" member=""
+  [ -r "$map" ] || return 1
+  win="$(t display -p -t "$1" '#{window_name}' 2>/dev/null)" || return 1
+  line="$(awk -F'\t' -v w="$win" '!/^#/ && $1 == w { print $2 "\t" $3; exit }' "$map" 2>/dev/null)"
+  [ -n "$line" ] || return 1
+  team="${line%%$'\t'*}" member="${line#*$'\t'}"
+  [ -n "$team" ] && [ -n "$member" ] && [ -d "$scrum_dir/$team" ]
+}
+
+# チームのメンバー宛てに queued で残っていて、送られてから TA_INBOX_GRACE 秒 (既定 60) 以上たち、expiresAt より前の
+# 文の ID を、古い順に出す。inbox_queued <チーム> <メンバー>
+# 待っている文は talk/inbox/<メンバーのハッシュ>/<ID> に空の印があり、中身は talk/messages/<ID>.json にある
+# (scrum-harness の src/talk/store.ts)。宛先は participant か to (talkWith) で見る。文の中身 (signed) は出さない
+inbox_queued() {
+  local talk="$scrum_dir/$1/talk" tw f id now
+  [ -d "$talk/inbox" ] || return 0
+  tw="$(talk_with_of "$2")" now="$(date +%s)"
+  for f in "$talk"/inbox/*/*; do
+    id="${f##*/}"
+    [[ "$id" =~ ^[0-9a-f]{32}$ ]] && [ -r "$talk/messages/$id.json" ] || continue
+    jq -r --arg id "$id" --arg m "$2" --arg tw "$tw" --argjson now "$now" --argjson grace "${TA_INBOX_GRACE:-60}" '
+      def sec: if type == "string" then (sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch null) else null end;
+      select(.id == $id and .state == "queued" and (.participant == $m or .to == $tw))
+      | (.at | sec) as $at | (.expiresAt | sec) as $ex
+      | select($at != null and $ex != null and $now - $at >= $grace and $now < $ex)
+      | "\($at)\t\($id)"' "$talk/messages/$id.json" 2>/dev/null
+  done | sort -n | cut -f2
+}
+
+# リーダーの受信箱に、打ち込んで届ける文があれば 0 を返し、その ID を配列 inbox に入れる。inbox_events <ペイン> [--dry-run]
+# 打ち込んだ文の ID は、リーダーのペインの @patrol_inbox に書く (同じ文では 2 回打ち込まない)。打ち込んだのに
+# queued のまま残っている文は、patrol.log に 1 回だけ書き、ID に ! を付けて残す。もう残っていない ID は消す
+inbox_events() {
+  local p="$1" dry="${2:-}" told keep="" id team member
+  inbox=()
+  leader_member "$p" || return 1
+  told=" $(t display -p -t "$p" '#{@patrol_inbox}' 2>/dev/null) "
+  while read -r id; do
+    [ -n "$id" ] || continue
+    if [[ "$told" == *" $id! "* ]]; then keep+="$id! "
+    elif [[ "$told" == *" $id "* ]]; then
+      if [ "$dry" = --dry-run ]; then
+        keep+="$id "
+      else
+        mkdir -p "$state_dir"
+        echo "$(date '+%F %T') $p 受信箱の文 $id は、打ち込んだ後も queued のまま残っている (チーム $team、メンバー $member)。もう打ち込まない" >>"$state_dir/patrol.log"
+        keep+="$id! "
+      fi
+    else inbox+=("$id")
+    fi
+  done < <(inbox_queued "$team" "$member")
+  keep="${keep% }"
+  [ "$dry" = --dry-run ] || [ " $keep " = "$told" ] || t set -p -t "$p" @patrol_inbox "$keep"
+  ((${#inbox[@]}))
+}
+
 # 巡回を 1 回する。patrol_tick [--dry-run]
 patrol_tick() {
-  local dry="${1:-}" win leader pid msg n i
-  local -a keys panes texts
+  local dry="${1:-}" win leader pid msg n i told
+  local -a keys panes texts inbox
   # --dry-run は、止めている間も見られるようにする
   [ "$dry" != --dry-run ] && [ "$(t show -gqv @agent_patrol 2>/dev/null)" = off ] && return 0
   # リーダーのいるウィンドウごと (名前が leader と一致するペイン。ウィンドウに 2 つあれば先のもの)
@@ -663,26 +744,42 @@ patrol_tick() {
     awk -F'\t' '$4 == 1 && !seen[$1]++ { print $1, $2, $3 }' | while read -r win leader pid; do
       claude_pid "$pid" >/dev/null || continue
       collect_events "$win" "$leader"
-      ((${#panes[@]})) || continue
+      inbox_events "$leader" "$dry"
+      ((${#panes[@]} + ${#inbox[@]})) || continue
       if [ "$dry" != --dry-run ]; then
         # 状態の書き込みの途中や、ユーザーが打ち始めたところを避けるため、2 秒あけて確かめ直す。
-        # その間に待つ処理が同じ変化を伝えていれば (@patrol_told)、それは外す
+        # その間に待つ処理が同じ変化を伝えていれば (@patrol_told)、それは外す。受信箱の文も、その間に届いたものは外す
         leader_free "$leader" || continue
         sleep 2
         # 待つ間に、名前を変えられたり別のウィンドウに移されたりしていないか
         leader_still "$leader" "$win" || continue
         collect_events "$win" "$leader"
-        ((${#panes[@]})) || continue
+        inbox_events "$leader"
+        ((${#panes[@]} + ${#inbox[@]})) || continue
         leader_free "$leader" || continue
       fi
       n=${#panes[@]}
-      msg="[巡回] ${texts[0]}"
-      for ((i = 1; i < n; i++)); do msg+="、${texts[$i]}"; done
-      msg+="。orchestrate スキルの「巡回の知らせ」に従ってください"
-      if [ "$dry" = --dry-run ]; then echo "$leader: $msg"; continue; fi
+      msg="[巡回] "
+      if ((n)); then
+        msg+="${texts[0]}"
+        for ((i = 1; i < n; i++)); do msg+="、${texts[$i]}"; done
+        msg+="。orchestrate スキルの「巡回の知らせ」に従ってください。"
+        ((${#inbox[@]})) && msg+="また、"
+      fi
+      # 受信箱の文は、この入力の UserPromptSubmit のフックが会話に入れる
+      ((${#inbox[@]})) && msg+="Agency の受信箱に文が残っていました。この入力で届くので、読んで答えてください。"
+      if [ "$dry" = --dry-run ]; then
+        if ((${#inbox[@]})); then echo "$leader: $msg (受信箱の文 ${inbox[*]})"; else echo "$leader: $msg"; fi
+        continue
+      fi
       mkdir -p "$state_dir"
       if type_and_enter "$leader" "$msg" leader_typed_ok "$leader" "$win"; then
         for ((i = 0; i < n; i++)); do t set -p -t "${panes[$i]}" @patrol_told "${keys[$i]}"; done
+        if ((${#inbox[@]})); then
+          told="$(t display -p -t "$leader" '#{@patrol_inbox}' 2>/dev/null)"
+          t set -p -t "$leader" @patrol_inbox "${told:+$told }${inbox[*]}"
+          msg+=" (受信箱の文 ${inbox[*]})"
+        fi
         echo "$(date '+%F %T') $leader $msg" >>"$state_dir/patrol.log"
       else
         # 知らせたことにしないので、次の回にもう一度送る
