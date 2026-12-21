@@ -33,11 +33,11 @@
         ]
       },
       {
-        "matcher": "idle_prompt",
+        "matcher": "permission_prompt",
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" Notification",
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook Notification",
             "timeout": 10
           }
         ]
@@ -60,18 +60,17 @@
         ]
       },
       {
-        "matcher": "*",
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" SessionStart",
-            "timeout": 10
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook SessionStart",
+            "timeout": 30
           },
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" watch",
-            "timeout": 1728100,
-            "asyncRewake": true
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum watch",
+            "asyncRewake": true,
+            "timeout": 28900
           }
         ]
       }
@@ -92,18 +91,17 @@
         ]
       },
       {
-        "matcher": "",
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" Stop",
-            "timeout": 10
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook Stop",
+            "timeout": 15
           },
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" watch",
-            "timeout": 1728100,
-            "asyncRewake": true
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum watch",
+            "asyncRewake": true,
+            "timeout": 28900
           }
         ]
       }
@@ -129,12 +127,11 @@
         ]
       },
       {
-        "matcher": "",
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" UserPromptSubmit",
-            "timeout": 10
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook UserPromptSubmit",
+            "timeout": 15
           }
         ]
       }
@@ -147,10 +144,15 @@
             "type": "command",
             "command": "/home/karinto/.local/bin/agent-web-question-hook || true",
             "timeout": 5
-          },
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" PreToolUse",
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook PreToolUse",
             "timeout": 10
           }
         ]
@@ -168,12 +170,11 @@
         ]
       },
       {
-        "matcher": "",
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/agency-runtime/current/hooks/agency-hook.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" PostToolUse",
-            "timeout": 10
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook PostToolUse",
+            "timeout": 30
           }
         ]
       }
@@ -185,6 +186,26 @@
           {
             "type": "command",
             "command": "f=\"$HOME/.config/tmux/bin/tmux-agents\"; [ -x \"$f\" ] || exit 0; exec \"$f\" hook end",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook SessionEnd",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook StopFailure",
             "timeout": 10
           }
         ]
