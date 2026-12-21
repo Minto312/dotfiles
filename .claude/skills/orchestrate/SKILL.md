@@ -39,32 +39,74 @@ description: リーダーの Claude として、端末多重化ツール (今は
 
 ## Agency に入れる
 
-ユーザーは端末の前にいない前提で、すべての操作を Agency から行う (2026-12-16、ユーザーの決定)。例外は、コマンドの入力 (sudo・root key の署名など。セッション `cmd` で打つ。`~/.claude/CLAUDE.md` の「コマンドの実行の依頼」) と、lenovo の Chrome でのログイン (`browser` スキル) である。ユーザーは tmux のメインのセッションにはつながない。そのため、どのリーダーも Agency のチームのエージェントにする。作業役はチームに入れない (Agency の画面には、リーダーの作業役として状態だけが出る)。
+ユーザーは端末の前にいない前提で、すべての操作を Agency から行う (2026-12-16、ユーザーの決定)。例外は、コマンドの入力 (sudo・root key の署名など。セッション `cmd` で打つ。`~/.claude/CLAUDE.md` の「コマンドの実行の依頼」) と、lenovo の Chrome でのログイン (`browser` スキル) である。ユーザーは tmux のメインのセッションにはつながない。そのため、どのリーダーも Agency のチームのエージェントにする。作業役はチームに入れない。作業役は scrum-harness から「チームの外の会話」として扱われ、効くのは書き込みのガードだけである。作業役の仕事は、ボードにも Agency の画面にも出ない。
 
-新しいウィンドウにリーダーを置くときは、新しいチームを作らず、今あるチームの 2 つ目のエージェントにする (2026-12-16、ユーザーの決定)。チームを作るのは org の変更で、root key の署名が要る。2 つ目のエージェントにするのは runtime の設定だけの変更で、署名もノードの再起動も要らない。
+新しいウィンドウにリーダーを置くときは、新しいチームを作らず、今あるチームの 2 つ目のエージェント (チームの設定の `members`) にする (2026-12-16、ユーザーの決定)。2026-12-21 に Agency のチームの runtime を scrum-harness に移してからは、2 つ目のエージェントを足すときも、org の定義に agent を足す変更 (root key の署名) が要る。チームを足すときと違い、ノードのチームの設定は変えない。
+
+### 会話とチームを結び付けるもの
+
+| もの | 場所 | 書く人 |
+|---|---|---|
+| org の定義の agent | `agency agent-add` で足す (root key の署名) | ユーザー (`cmd` で打つ) |
+| チームの設定の `members` | `~/.local/state/scrum/<チーム>/config.json` | ユーザー (`cmd` で打つ)。エージェントからは書けない。scrum-harness のガードが断る |
+| ペインとチームの対応 | `~/.local/state/scrum/panes.tsv` (ウィンドウ名・チーム・名前をタブで区切る) | リーダー |
+| ペインの `@agent_name` | `leader` | リーダー |
+| 会話の名前 | `/rename <名前>`、または起動のときの `claude -n <名前>` | リーダー |
+
+- フックと MCP の `agency` (`ask_owner` など) は、`@agent_name` が `leader` のペインだけで、ウィンドウ名を `panes.tsv` で引いてチームと名前を決める (振り分けは `~/.local/lib/scrum-harness-router/bin/`)。`@agent_name` が `leader` でないペインと、`panes.tsv` に無いウィンドウでは、MCP は道具 0 個になる
+- MCP は Claude の起動のときに決まる。そのため、設定を変えた後に Claude を起動し直す
+- scrum-harness は、会話が生きているかを会話の名前で探す。名前が違うと、リーダーが Agency の画面で `away` に見え、待機中の会話に文が届かない
+- 2 つ目のエージェントが org の定義に無いと M-ORG-MEMBER-MISSING、`members` に無いと M-ORG-AGENT-UNRUN が出る (どちらも High)
+
+### 手順
 
 この手順は、Agency のチームのリーダー (どれでもよい) が行う。始めるのは、ユーザーが Agency でそのリーダーに頼んだときと、リーダーが別の作業で `ask_owner` の無い会話 (単独の Claude、チームに入る前に起動したリーダー) を見つけたときである。新しいウィンドウにリーダーを置くときは、Claude を初めて起動する前に行う。
 
-1. どのチームに入れるか (ウィンドウの案件に近いチーム) と、エージェントの名前 (`--talk-with`、英数字と `-`) と表示名 (「<名前> のリーダー」) を決める。チームが決まらなければ、手順を行うリーダーが `ask_owner` で聞く
-2. Claude が動いていれば、設定を変える前に、その会話の所属の記録を見る。会話の ID は `~/.claude/sessions/<Claude の pid>.json` の `sessionId`、所属の記録は `~/.local/state/agency-runtime/talk/claims/<会話の ID>` (中身は `<チーム>/<名前>`)。あわせて、画面 (`capture-pane`) から保留している質問 (返答に書いて止まった質問) を読み取っておく
-3. リーダーのペインの `@agent_name` を `leader` にする (新しいウィンドウなら、先に `tmux new-window -d -t main -n '<ウィンドウ名>' -c <作業ディレクトリ> -P -F '#{pane_id}'` で作る)
-4. `agency-tmux-runtime enable --window <ウィンドウ名> --talk-with <名前> --label "<表示名>" --team <チーム>` を打つ
-5. リーダーの Claude を起動する。起動し直すのは、MCP の agency (`ask_owner` など) が、Claude の起動のときに、リーダーかどうかとチームを決めるためである。次の 3 つで分ける
-   - Claude がまだ動いていない (新しいウィンドウ): ペインで `claude --effort <段階> --dangerously-skip-permissions --rc '<ウィンドウ名>'` (ユーザーが普段使うオプション。`tmux` スキル) を打ち、`@agent_state` が `idle` になるのを待つ
-   - 記録が無いか、記録が 1 で決めたチームと名前と同じ: 待機中で入力欄が空 (薄い文字の候補は空とみなす) のときに、`tmux-agents restart <ペイン> keep` で同じ会話・同じ effort のまま開き直す
-   - 会話が別のチームまたは別のエージェント名に割り当てられている: その会話は開き直さない (開き直しても文が届かない。runtime の README「してはいけない操作」)。終える前に、次の 3 つを確かめる
-     - ユーザーがそのペインを表示していない
-     - 待機中で入力欄が空
-     - 画面の下に Bash の処理 (`shells`) の表示が無い
+1. どのチームに入れるか (ウィンドウの案件に近いチーム) と、エージェントの名前 (英小文字・数字・`-`) を決める。チームが決まらなければ、手順を行うリーダーが `ask_owner` で聞く。そのウィンドウが既に `panes.tsv` に載っている (ほかのチームか名前のリーダーである) ときは、この手順で変えない
+2. Claude が動いていれば、画面 (`capture-pane`) から保留している質問 (返答に書いて止まった質問) を読み取っておく
+3. ユーザーに、org の定義と `members` への追加を `cmd` で頼む (`~/.claude/CLAUDE.md` の「コマンドの実行の依頼」)
+   - 打つものは、Write ツールでスクリプトに書いてから渡す (例: `~/.cache/agency-add-agent/<名前>.sh`)。Bash のコマンドに `config.json` へ書く処理を含めると、scrum-harness のガードが断る。スクリプトの中身の例:
 
-     `/exit` を送り、前面がシェル (`#{pane_current_command}` が `zsh`・`bash`) に戻ったことを確かめてから、`--resume` を付けずに新しい会話を、上の初めての起動と同じコマンドで起動する
-6. 確かめる: `agency-tmux-runtime check` に `agent <名前> (team <チーム>): window <ウィンドウ名> / leader -> <ペイン>` が出る。`~/.local/state/agency-runtime/talk/claims/<会話の ID>` が `<チーム>/<名前>` になる。Claude の子に `agency mcp --org home --team <チーム> --as <名前>` がある。同じチームの前からのエージェントの行と claim が変わっていない
-7. 2 で読み取った保留の質問を届ける。質問を読み取るのは、登録したリーダーである。ほかのリーダーのペインにはキーを送らない。例外は、この手順の 5 の `/exit` と新しい会話の起動、新しい会話への最初の指示だけである (最初の指示は、送る前と Enter の直前に、起動したばかりの会話で、ユーザーが表示・入力していないことを確かめる)。Agency の `message_agent` は使わない (同じチームのエージェントには送れず、runtime がほかのチームからの文を会話に届けるかは確かめていない)
-   - 新しい会話に切り替えたとき: 登録したリーダーが、新しい会話への最初の指示に、前の会話の保留の質問を入れる。`ask_owner` で出すのは、新しい会話である
-   - 同じ会話のまま開き直したとき: 登録したリーダーが `ask_owner` (選択肢の無い `kind: question`) で、「<表示名> が次の質問で止まっている。答えは Agency で <表示名> に送ってほしい」と、質問の中身を出す。ユーザーが送った文は、登録された会話に届く
+     ```sh
+     set -eu
+     agency agent-add --org home --agent <名前> --label <名前> --unit <チーム>
+     f=~/.local/state/scrum/<チーム>/config.json
+     cp "$f" "$f.bak-$(date +%Y%m%d%H%M%S)"
+     jq --arg n <名前> '.members += [$n]' "$f" > "$f.new"
+     cat "$f.new" > "$f" && rm "$f.new"
+     ```
+
+   - `cmd` のウィンドウに `sh ~/.cache/agency-add-agent/<名前>.sh` を入力しておき、`ask_owner` で頼む。`agent-add` は root key の署名を求め、ユーザーがパスフレーズを打つ (`team-add` と同じく、打ったその場で求める作りと見ている。2026-12-21 の時点で、`agent-add` を打って確かめてはいない)
+   - 終わったことは、`members` に名前が入ったことを Bash の `run_in_background` で見張って確かめる (例: `until jq -e --arg n <名前> '.members | index($n)' <設定のファイル> >/dev/null; do sleep 10; done`)。確かめたら、ウィンドウの出力を読んでから閉じる
+4. `panes.tsv` に `<ウィンドウ名>	<チーム>	<名前>` の行を足す。正本を別に持っているとき (machine の知識ベースの `dev/scrum-harness/panes.tsv`) は、そちらも直す
+5. リーダーのペインの `@agent_name` を `leader` にする (新しいウィンドウなら、先に `tmux new-window -d -t main -n '<ウィンドウ名>' -c <作業ディレクトリ> -P -F '#{pane_id}'` で作る)
+6. リーダーの Claude を起動し、会話の名前をそろえる
+   - Claude がまだ動いていない (新しいウィンドウ): ペインで `claude -n <名前> --effort <段階> --dangerously-skip-permissions --rc '<ウィンドウ名>'` (ユーザーが普段使うオプション。`tmux` スキル) を打ち、`@agent_state` が `idle` になるのを待つ
+   - Claude が動いている: 待機中で入力欄が空 (薄い文字の候補は空とみなす) のときに、`tmux-agents restart <ペイン> keep` で同じ会話・同じ effort のまま開き直す。開き直したら、`~/.local/lib/scrum-harness-router/bin/rename-leaders` を動かす (ユーザーが見ているペインは飛ばすので、そのときは待機中で入力欄が空のときに `/rename <名前>` を送る)。名前は会話の記録に残り、`--resume` の後も保たれる
+7. 確かめる
+   - `SCRUM_STATE_DIR=~/.local/state/scrum/<チーム> ~/.local/lib/scrum-harness/bin/scrum member list` に、`<名前>  member  running` の行が出る
+   - Claude の子に `agency mcp --org home --team <チーム> --as <名前>` がある
+   - 同じコマンドの `scrum lint` に、M-ORG-MEMBER-MISSING と M-ORG-AGENT-UNRUN が出ていない
+8. 2 つ目のエージェントを standby にする (下の「2 つ目のリーダーの T-IDLE」)
+9. 2 で読み取った保留の質問を届ける。質問を読み取るのは、登録したリーダーである。ほかのリーダーのペインにはキーを送らない。例外は、この手順の 6 の起動と `/rename`、新しい会話への最初の指示だけである (最初の指示は、送る前と Enter の直前に、起動したばかりの会話で、ユーザーが表示・入力していないことを確かめる)
+   - 新しい会話で起動したとき: 登録したリーダーが、新しい会話への最初の指示に、前の会話の保留の質問を入れる。`ask_owner` で出すのは、新しい会話である
+   - 同じ会話のまま開き直したとき: 登録したリーダーが `ask_owner` (選択肢の無い `kind: question`) で、「<名前> が次の質問で止まっている。答えは Agency で <名前> に送ってほしい」と、質問の中身を出す。ユーザーが送った文は、名前の合う会話に届く
 
 - `ask_owner` が無い会話は、手順が済むまで、質問を返答に書いて止まる (全体の CLAUDE.md の「報告」)
-- 戻し方は `agency-tmux-runtime disable --talk-with <名前>` の後、`@agent_name` を外して `tmux-agents restart <ペイン> keep`。手順の記録は machine の `dev/agency/README.md`
+- 外すときは、ユーザーに `cmd` で `members` から名前を消すことと `agency agent-remove --org home --agent <名前>` (root key の署名) を頼み、リーダーが `panes.tsv` の行を消し、`@agent_name` を外して `tmux-agents restart <ペイン> keep` で開き直す。構成と罠の記録は machine の `dev/scrum-harness/README.md`
+
+### 2 つ目のリーダーの T-IDLE
+
+scrum-harness は、`members` を「ボードの仕事を受けて動く会話」とみなす。2 つ目のリーダーは、持ち主の答えを待っているだけで 10 分 (チームの `idleMinutes`) 手が空くと T-IDLE (High) になり、チームのリーダーの Stop が 1 回止められる。
+
+- T-IDLE は `scrum ack` で止めない。ack は最長 1 時間で、毎時打つことになる
+- チームのリーダーが `scrum member standby <名前> --reason "<理由>"` で standby にする (期限なし)。standby の間は T-IDLE が出ない (2026-12-21 に machine の `scrum lint` で確かめた)。Stop の止めも同じ判定を使うので、止められない。理由は、`scrum member list` の行に出る
+- standby を打てるのは、そのチームのリーダーの会話か、会話の名前の無い呼び出し (端末の人とみなされる) である。ほかのチームのリーダーが手順を行ったときは、`SCRUM_STATE_DIR=~/.local/state/scrum/<チーム> ~/.local/lib/scrum-harness/bin/scrum member standby …` で本体を直に呼ぶ
+- standby は次のときに終わる。終わった後に T-IDLE が出たら、ack ではなく、もう一度 standby にする
+  - その名前に、ボードの Issue (In Progress か Next) が割り当てられた
+  - その名前が出した依頼 (`ask_owner`) に、持ち主が答えた
+  - `--off` を打った
+- `--budget` と `--hold` は使わない。週の使用量を抑えるための印と、担当中の Issue の外の待ちのための印で、意味が違う
 
 ## 呼び方
 
@@ -205,7 +247,11 @@ develop を再起動すると、tmux-resurrect がペインを戻し、Claude �
 
 2026-12-12、ユーザーの決定。作業役は Agency のチームに入っていないので、作業役の質問の画面は、端末の前にいないユーザーに届かない。リーダーが出し直して、スマホに届ける。リーダーの会話に `ask_owner` が無いときは、先にそのウィンドウを Agency に入れる (「Agency に入れる」)。
 
-リーダー自身の質問と判断も、AskUserQuestion ではなく `ask_owner` で出す。`ask_owner` の文は、短い行と箇条書きに分ける。長い説明は `document` (Markdown) に見出しと箇条書きで書き、`context` に改行の無い長い段落を書かない (全体の CLAUDE.md の「報告」)。Agency のチームのリーダーの会話では、AskUserQuestion はフック (agency-runtime 0.3.1 から) が断る。
+リーダー自身の質問と判断は、AskUserQuestion を使わず、`ask_owner` で 1 件ずつ出す。AskUserQuestion の画面は、端末の前にいないユーザーに届かない。作業役は AskUserQuestion で聞き、リーダーがそれを `ask_owner` で出し直す (この節の手順)。
+
+- リーダーの AskUserQuestion を断るフックは無い (2026-12-21 に runtime を scrum-harness に移してから)。リーダーが自分で守る
+- scrum-harness は、リーダーがチャットの返答の文で持ち主に判断・承認・答えを求めると、Stop で 1 回止める。止められたら、決まっていないことを `ask_owner` で出し直す
+- `ask_owner` の文は、短い行と箇条書きに分ける。長い説明は `document` (Markdown) に見出しと箇条書きで書き、`context` に改行の無い長い段落を書かない (全体の CLAUDE.md の「報告」)
 
 作業役の質問の画面ではキーで選ばない。質問を取り消してから、答えを普通の文で送る。複数の問い・複数選択・自由入力も、この 1 つの経路で扱う。**迷うときと確かめられないときは、作業役に何も送らない** (依頼は開いたままにし、`reply` で聞き返す)。
 
