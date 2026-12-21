@@ -1,0 +1,20 @@
+[Unit]
+# ホームページの問い合わせフォームの新しい回答を Forms API で読み、要約・判定して Discord へ知らせる。
+# 詳細は file://%h/workspace/raim/scripts/form-check/README.md
+Description=raim: HP 問い合わせフォームの新着チェック → Discord 通知
+Documentation=file://%h/workspace/raim/scripts/form-check/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/workspace/raim/scripts/form-check
+# メンション先と Discord の送り先 (メールチェックと同じ資格情報ファイル)
+EnvironmentFile=%h/.config/discord-notify/env
+# gws・agy・gh の場所は mail-check/check.py の resolve_bin が探す (PATH に頼らない)
+ExecStart=%h/workspace/raim/scripts/form-check/form_check.py
+# 失敗を黙って見逃さない。同じ故障の再通知は 3 時間に 1 回まで (スクリプト側で抑える)
+ExecStopPost=%h/workspace/raim/scripts/form-check/notify_failure.sh
+TimeoutStartSec=15min
+StandardOutput=journal
+StandardError=journal
