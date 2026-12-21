@@ -302,10 +302,9 @@ Agency のチームのリーダーは、持ち主のほかに見る人がいな�
 
 1. Issue を作る: `gh issue create -R <owner>/<repo> --title "<件名>" --body "<本文>"`
 2. ボードに載せる: `scrum board add <repo>#<番号>` (例: `scrum board add notes#3`)。`<owner>/<repo>#<番号>` の形は受け付けられない。載せた直後の Status は Backlog である
-3. 始めるときは `scrum board take <repo>#<番号>` を打つ。Status が In Progress になり、担当が自分になる
-   - `add` の直後は、ボードの写しが更新されるまで (数分) `not taken … run scrum refresh` と断られる。`scrum refresh` を打つか、少し待ってから打ち直す
-4. 途中でやめて戻すときは `scrum board release <repo>#<番号>` を打つ。Status が Next に戻り、担当が外れる
-5. 終わったら Issue を閉じる。閉じた Issue は Done とみなされる
+3. 終わったら Issue を閉じる。閉じた Issue は Done とみなされる
+
+`scrum board take` (In Progress にして担当を自分にする) と `scrum board release` (Next に戻して担当を外す) は、チームの設定 (`config.json`) の `scripts` に、ボードの欄を書く script (`setStatus`・`setAssignee`・`setReason`・`clearValue`) を設定するまで使えない。設定していないチームで打つと、`not taken: this board cannot be written from here (scripts.setAssignee and scripts.setStatus are not both configured)` と断られる。設定するまでは、`add` (Backlog) と Issue を閉じること (Done) だけを使う。
 
 - 作業役に渡す作業も、Issue を作ってボードに載せる。作業役の PR の本文には `Closes #<番号>` を書かせる
 - 持ち主に決めてほしいことは、今までどおり `ask_owner` で聞く。その仕事の Issue があれば、`issue` に `<repo>#<番号>` を付ける
