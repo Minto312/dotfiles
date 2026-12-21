@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook Notification",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum hook Notification",
             "timeout": 10
           }
         ]
@@ -63,12 +63,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook SessionStart",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum hook SessionStart",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum watch",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum watch",
             "asyncRewake": true,
             "timeout": 28900
           }
@@ -94,12 +94,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook Stop",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum hook Stop",
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum watch",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum watch",
             "asyncRewake": true,
             "timeout": 28900
           }
@@ -130,7 +130,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook UserPromptSubmit",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum hook UserPromptSubmit",
             "timeout": 15
           }
         ]
@@ -152,7 +152,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook PreToolUse",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum hook PreToolUse",
             "timeout": 10
           }
         ]
@@ -173,7 +173,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook PostToolUse",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum hook PostToolUse",
             "timeout": 30
           }
         ]
@@ -194,7 +194,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook SessionEnd",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum hook SessionEnd",
             "timeout": 10
           }
         ]
@@ -205,7 +205,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/.local/lib/scrum-team/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-team/bin/scrum hook StopFailure",
+            "command": "f=\"$HOME/.local/lib/scrum-harness-router/bin/scrum\"; [ -x \"$f\" ] || exit 0; exec $HOME/.local/lib/scrum-harness-router/bin/scrum hook StopFailure",
             "timeout": 10
           }
         ]
