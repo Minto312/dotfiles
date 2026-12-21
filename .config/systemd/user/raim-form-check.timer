@@ -1,0 +1,15 @@
+[Unit]
+# 08:00〜21:45 JST に 15 分ごと (2026-12-08 社長決定)。
+# 夜間の回答は翌朝 8 時に知らせる (夜にスマホを鳴らさない)。新しい回答が無い回は API を読むだけ。
+Description=raim HP 問い合わせフォームの新着チェック (08:00〜21:45 JST、15 分ごと)
+
+[Timer]
+# システムの TZ に関係なく JST で解釈させる
+OnCalendar=*-*-* 08..21:00/15:00 Asia/Tokyo
+# マシンが止まっていて発火を逃したら、起動後に 1 回実行する
+Persistent=true
+RandomizedDelaySec=60
+Unit=raim-form-check.service
+
+[Install]
+WantedBy=timers.target
