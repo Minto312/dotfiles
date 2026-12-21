@@ -49,8 +49,9 @@
 #     TA_INBOX_GRACE 秒 (既定 60) 以上たち、expiresAt より前の文だけ (at は送った端末の時刻なので数え始めに使わない)。
 #     打ち込む条件は作業役の知らせと同じで、同じ回に作業役の知らせがあれば 1 行にまとめる。打ち込んだ文の ID は
 #     リーダーのペインの @patrol_inbox に書き、同じ文では 2 回打ち込まない。打ち込んだ後も queued のままなら、ログに
-#     1 回だけ書き、もう打ち込まない。フックが 1 回に配るのは約 8000 字までなので、多く溜まっていると一部が残るが、
-#     残った文もログに書くだけで、打ち込み直さない (次のフックか watch が配る)。
+#     1 回だけ書き、もう打ち込まない。フックが 1 回に配る持ち主の文は約 8000 字まで (他チームのエージェントの文は、
+#     これとは別に約 8000 字まで) なので、多く溜まっていると一部が残るが、残った文もログに書くだけで、打ち込み直さない
+#     (次のフックか watch が配る)。受信箱や記録が読めなかった回は、@patrol_inbox を変えない。
 #     対象は持ち主の文だけで、他チームのエージェントからの文 (talk/agent-inbox) は見ない。
 #     jq は記録 (talk/messages/<ID>.json) の全体を読むが、出すのは state・participant・at・expiresAt・id から決めた
 #     ID だけで、文の中身はログにも書かない。state の場所は TA_SCRUM_DIR で変えられる (試験用)。無い・読めないときは何もしない
@@ -686,21 +687,25 @@ leader_member() {
 # チームのメンバー宛てに queued で残っていて、expiresAt より前の文の ID を、送った順に出す。inbox_queued <チーム> <メンバー>
 # フックが配るのと同じ場所を見る: 待っている文は talk/inbox/<メンバーの名前の SHA-256 の 12 桁>/<ID> に空の印があり、
 # 記録は talk/messages/<ID>.json にある (scrum-harness の src/talk/store.ts の inboxOf、deliver.ts の deliverQueued)。
-# jq は記録の全体を読むが、出すのは ID と送った時刻だけで、文の中身 (signed) は出さない
+# jq は記録の全体を読むが、出すのは ID と送った時刻だけで、文の中身 (signed) は出さない。
+# 読めなかったとき (受信箱のディレクトリや記録が読めない、記録が壊れている) は 1 を返す。受信箱が無いのは、文が無いとみなす
 inbox_queued() {
-  local talk="$scrum_dir/$1/talk" dir f id now
+  local talk="$scrum_dir/$1/talk" dir id now ids out="" line
   dir="$talk/inbox/$(printf '%s' "$2" | sha256sum | cut -c1-12)"
-  [ -d "$dir" ] || return 0
+  [ -e "$dir" ] || return 0
+  ids="$(ls -A "$dir" 2>/dev/null)" || return 1
   now="$(date +%s)"
-  for f in "$dir"/*; do
-    id="${f##*/}"
-    [[ "$id" =~ ^[0-9a-f]{32}$ ]] && [ -r "$talk/messages/$id.json" ] || continue
-    jq -r --arg id "$id" --arg m "$2" --argjson now "$now" '
+  for id in $ids; do
+    # 記録が無い印は、片付けの途中のもの (scrum-harness は記録を消してから印を消す) とみなして飛ばす
+    [[ "$id" =~ ^[0-9a-f]{32}$ ]] && [ -e "$talk/messages/$id.json" ] || continue
+    line="$(jq -r --arg id "$id" --arg m "$2" --argjson now "$now" '
       def sec: if type == "string" then (sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch null) else null end;
       select(.id == $id and .state == "queued" and .participant == $m)
       | (.expiresAt | sec) as $ex | select($ex != null and $now < $ex)
-      | "\(.at | sec // 0)\t\($id)"' "$talk/messages/$id.json" 2>/dev/null
-  done | sort -n | cut -f2
+      | "\(.at | sec // 0)\t\($id)"' "$talk/messages/$id.json" 2>/dev/null)" || return 1
+    [ -n "$line" ] && out+="$line"$'\n'
+  done
+  printf '%s' "$out" | sort -n | cut -f2
 }
 
 # リーダーの受信箱に、打ち込んで届ける文があれば 0 を返し、その ID を配列 inbox に入れる。inbox_events <ペイン> [--dry-run]
@@ -709,13 +714,22 @@ inbox_queued() {
 #              at (送った端末の時刻) から数えないのは、端末の時計が遅れていると watch より先に打ち込むため
 #   <ID>       打ち込んだ。同じ文では 2 回打ち込まない
 #   <ID>!      打ち込んだ後も queued のまま残っていたので、patrol.log に 1 回だけ書いた
-# もう queued でない文の語は消す。--dry-run は書かないので、初めて見た文は出さない (見た時刻を今とみなす)
+# もう queued でない文の語は消す。--dry-run は書かないので、初めて見た文は出さない (見た時刻を今とみなす)。
+# 語は古い文から TA_INBOX_KEEP 語 (既定 200) を超えた分を捨てる (tmux のコマンドの長さの上限 約 16 KiB に収めるため)。
+# 受信箱か @patrol_inbox が読めなかった回は、記録を変えずに 1 を返す (数え直しや、打ち込み直しをしないため)。
+# 書いた値は inbox_keep にも入れる (打ち込んだ後に inbox_typed が、読み直さずに使う)
 inbox_events() {
-  local p="$1" dry="${2:-}" w id seen keep="" old now team member
+  local p="$1" dry="${2:-}" w id seen keep="" old now team member queued grace max
+  local -a words
   local -A mark=()
-  inbox=()
+  inbox=() inbox_keep=""
   leader_member "$p" || return 1
-  old="$(t display -p -t "$p" '#{@patrol_inbox}' 2>/dev/null)"
+  old="$(t display -p -t "$p" '#{@patrol_inbox}' 2>/dev/null)" || return 1
+  queued="$(inbox_queued "$team" "$member")" || return 1
+  grace="${TA_INBOX_GRACE:-60}" max="${TA_INBOX_KEEP:-200}"
+  [[ "$grace" =~ ^[0-9]{1,9}$ ]] || grace=60
+  [[ "$max" =~ ^[0-9]{1,9}$ ]] && ((10#$max > 0)) || max=200
+  grace=$((10#$grace)) max=$((10#$max))
   for w in $old; do
     case "$w" in
       *!) mark[${w%!}]='!' ;;
@@ -741,20 +755,24 @@ inbox_events() {
         seen="${mark[$id]:-$now}"
         [[ "$seen" =~ ^[0-9]+$ ]] || seen="$now"
         keep+="$id~$seen "
-        ((now - seen >= ${TA_INBOX_GRACE:-60})) && inbox+=("$id")
+        ((now - seen >= grace)) && inbox+=("$id")
         ;;
     esac
-  done < <(inbox_queued "$team" "$member")
-  keep="${keep% }"
+  done <<<"$queued"
+  read -ra words <<<"$keep"
+  ((${#words[@]} > max)) && words=("${words[@]: -max}")
+  keep="${words[*]}"
+  inbox_keep="$keep"
   [ "$dry" = --dry-run ] || [ "$keep" = "$old" ] || t set -p -t "$p" @patrol_inbox "$keep"
   ((${#inbox[@]}))
 }
 
 # 打ち込んだ文の語を <ID>~<秒> から <ID> に変える。inbox_typed <ペイン> <ID>...
+# 元にするのは、直前の inbox_events が書いた inbox_keep (読み直しに失敗して空の値を書かないため)
 inbox_typed() {
   local p="$1" w id out="" hit
   shift
-  for w in $(t display -p -t "$p" '#{@patrol_inbox}' 2>/dev/null); do
+  for w in $inbox_keep; do
     hit=""
     for id in "$@"; do [ "${w%%~*}" = "$id" ] && hit=1; done
     if [ -n "$hit" ]; then out+="${w%%~*} "; else out+="$w "; fi
