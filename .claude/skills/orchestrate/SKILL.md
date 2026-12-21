@@ -286,7 +286,7 @@ develop を再起動すると、tmux-resurrect がペインを戻し、Claude �
 
 ## ボード
 
-Agency のチームのリーダーは、持ち主のほかに見る人がいない仕事を、チームのボードに Issue として載せる (2026-12-21、持ち主の指示)。Agency のチームには、それぞれ GitHub Project のボード「agency: <チーム>」がある。Status は Backlog・Next・In Progress・Release・Done の 5 つである。Agency の画面に出るチームの仕事と一覧は、このボードの Issue から作られる。下書きの項目は Agency の画面に出ないので、必ず Issue にする。
+Agency のチームのリーダーは、持ち主のほかに見る人がいない仕事を、チームのボードに Issue として載せる (2026-12-21、持ち主の指示)。Agency のチームには、それぞれ GitHub Project のボード「agency: <チーム>」がある。Status は Backlog・Next・In Progress・Release・Done の 5 つである。Agency の画面に出るチームの仕事と一覧は、このボードの Issue から作られる。下書きの項目は Agency の画面に出ないので、必ず Issue にする。持ち主は、Agency の画面からチケットの Status を動かせる。
 
 ボードは、持ち主が何をしているかと何が残っているかを Agency で見るためのものである。これまでの記録 (CLAUDE.md の現況・notes/) は、ボードを使っても続ける。
 
@@ -294,6 +294,7 @@ Agency のチームのリーダーは、持ち主のほかに見る人がいな�
 
 - 載せるのは、Issue を置くリポジトリ (チームの設定の `defaultRepo`) を、持ち主のほかに読める人がいないときである。読める人は `gh api repos/<owner>/<repo>/collaborators` で確かめる
 - 同僚と共有するボードや Issue で管理している仕事は、載せない。同じ Issue の Status が 2 つのボードにでき、それを合わせる仕組みが無いためである
+- ただし、同僚と共有するリポジトリの仕事でも、持ち主が載せると決めたチームは載せる。その場合も、同じ Issue が同僚のボードとチームのボードの 2 つに載ることを、持ち主は知ったうえで決めている
 - 載せるかどうか迷ったら、載せずに持ち主に `ask_owner` で聞く
 
 ### 載せ方
@@ -302,9 +303,17 @@ Agency のチームのリーダーは、持ち主のほかに見る人がいな�
 
 1. Issue を作る: `gh issue create -R <owner>/<repo> --title "<件名>" --body "<本文>"`
 2. ボードに載せる: `scrum board add <repo>#<番号>` (例: `scrum board add notes#3`)。`<owner>/<repo>#<番号>` の形は受け付けられない。載せた直後の Status は Backlog である
-3. 終わったら Issue を閉じる。閉じた Issue は Done とみなされる
+3. 始めるときに取る: `scrum board take <repo>#<番号>`。Status が In Progress になり、担当が自分になる
+4. 途中で手放すときは戻す: `scrum board release <repo>#<番号>`。Status が Next になり、担当が外れる
+5. 終わったら Issue を閉じる。閉じた Issue は Done とみなされる
 
-`scrum board take` (In Progress にして担当を自分にする) と `scrum board release` (Next に戻して担当を外す) は、チームの設定 (`config.json`) の `scripts` に、ボードの欄を書く script (`setStatus`・`setAssignee`・`setReason`・`clearValue`) を設定するまで使えない。設定していないチームで打つと、`not taken: this board cannot be written from here (scripts.setAssignee and scripts.setStatus are not both configured)` と断られる。設定するまでは、`add` (Backlog) と Issue を閉じること (Done) だけを使う。
+`take` と `release` は、ボードの Status・担当・止まっている理由を書く script を使う。script は `~/.local/lib/scrum-board-scripts` にある。scrum-harness の上流には無く、こちらで用意したものである。2026-12-21 に、すべてのチームの設定 (`config.json`) の `scripts` に、この script を絶対パスで書いた。
+
+`scrum board add` で載せた直後は、「止まっている理由」の欄が空である。空のままだと、scrum-harness が B-REASON-MISSING を出す。`take` をすると None が入る。`take` をしないまま置く Issue は、次のコマンドで None を入れる。script はチームの設定を `SCRUM_STATE_DIR` から読むので、リーダーのシェルから打つときも付ける。
+
+```sh
+SCRUM_STATE_DIR=~/.local/state/scrum/<チーム> ~/.local/lib/scrum-board-scripts/set-reason <repo>#<番号> None
+```
 
 - 作業役に渡す作業も、Issue を作ってボードに載せる。作業役の PR の本文には `Closes #<番号>` を書かせる
 - 持ち主に決めてほしいことは、今までどおり `ask_owner` で聞く。その仕事の Issue があれば、`issue` に `<repo>#<番号>` を付ける
