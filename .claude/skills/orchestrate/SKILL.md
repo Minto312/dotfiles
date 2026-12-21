@@ -284,6 +284,37 @@ develop を再起動すると、tmux-resurrect がペインを戻し、Claude �
 - プロジェクトの記録 (notes/、CLAUDE.md の現況) はリーダーだけが書く。作業役どうしの書き込みがぶつからないようにするため
 - 決まったこと、分かったこと、作業役への割り当ては、その都度記録する
 
+## ボード
+
+Agency のチームのリーダーは、持ち主のほかに見る人がいない仕事を、チームのボードに Issue として載せる (2026-12-21、持ち主の指示)。Agency のチームには、それぞれ GitHub Project のボード「agency: <チーム>」がある。Status は Backlog・Next・In Progress・Release・Done の 5 つである。Agency の画面に出るチームの仕事と一覧は、このボードの Issue から作られる。下書きの項目は Agency の画面に出ないので、必ず Issue にする。
+
+ボードは、持ち主が何をしているかと何が残っているかを Agency で見るためのものである。これまでの記録 (CLAUDE.md の現況・notes/) は、ボードを使っても続ける。
+
+### 載せるかを決める
+
+- 載せるのは、Issue を置くリポジトリ (チームの設定の `defaultRepo`) を、持ち主のほかに読める人がいないときである。読める人は `gh api repos/<owner>/<repo>/collaborators` で確かめる
+- 同僚と共有するボードや Issue で管理している仕事は、載せない。同じ Issue の Status が 2 つのボードにでき、それを合わせる仕組みが無いためである
+- 載せるかどうか迷ったら、載せずに持ち主に `ask_owner` で聞く
+
+### 載せ方
+
+`scrum` は `~/.local/lib/scrum-harness-router/bin/scrum` である。リーダーのシェルから打つと、ペインのウィンドウ名からチームを決めて動く (`SCRUM_STATE_DIR` は要らない)。打つ前に `scrum help` と `scrum board` で使い方を確かめる。
+
+1. Issue を作る: `gh issue create -R <owner>/<repo> --title "<件名>" --body "<本文>"`
+2. ボードに載せる: `scrum board add <repo>#<番号>` (例: `scrum board add notes#3`)。`<owner>/<repo>#<番号>` の形は受け付けられない。載せた直後の Status は Backlog である
+3. 始めるときは `scrum board take <repo>#<番号>` を打つ。Status が In Progress になり、担当が自分になる
+   - `add` の直後は、ボードの写しが更新されるまで (数分) `not taken … run scrum refresh` と断られる。`scrum refresh` を打つか、少し待ってから打ち直す
+4. 途中でやめて戻すときは `scrum board release <repo>#<番号>` を打つ。Status が Next に戻り、担当が外れる
+5. 終わったら Issue を閉じる。閉じた Issue は Done とみなされる
+
+- 作業役に渡す作業も、Issue を作ってボードに載せる。作業役の PR の本文には `Closes #<番号>` を書かせる
+- 持ち主に決めてほしいことは、今までどおり `ask_owner` で聞く。その仕事の Issue があれば、`issue` に `<repo>#<番号>` を付ける
+
+### Issue に書かないこと
+
+- Issue の本文とコメントに、秘密の値と TLP:RED の中身を書かない
+- 会社の仕事の Issue は、会社の org のリポジトリに置く。個人のリポジトリに置かない
+
 ## 状況のページ
 
 リーダーは、プロジェクトの状況を 1 枚にまとめた報告を html-share に公開し、いつも最新に保つ (2026-11-28、ユーザーの決定)。ユーザーが最新の状況を 1 か所で見られるようにするためである。このページは情報を伝えるためだけに使い、判断点 (`### 判断:`・選択肢・推奨) も、返答や依頼を書き込む欄も置かない。ユーザーに決めてほしいこと、お願いしたい操作や確かめ、追加の依頼は、Agency でやり取りする (2026-12-13、ユーザーの決定)。
