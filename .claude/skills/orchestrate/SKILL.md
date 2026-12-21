@@ -309,10 +309,10 @@ Agency のチームのリーダーは、持ち主のほかに見る人がいな�
 
 `take` と `release` は、ボードの Status・担当・止まっている理由を書く script を使う。script は `~/.local/lib/scrum-board-scripts` にある。scrum-harness の上流には無く、こちらで用意したものである。2026-12-21 に、すべてのチームの設定 (`config.json`) の `scripts` に、この script を絶対パスで書いた。
 
-`scrum board add` で載せた直後は、「止まっている理由」の欄が空である。空のままだと、scrum-harness が B-REASON-MISSING を出す。`take` をすると None が入る。`take` をしないまま置く Issue は、次のコマンドで None を入れる。script はチームの設定を `SCRUM_STATE_DIR` から読むので、リーダーのシェルから打つときも付ける。
+`scrum board add` で載せた直後は、「止まっている理由」の欄が空である。空のままだと、scrum-harness が B-REASON-MISSING を出す。`take` をすると None が入る。`take` をしないまま置く Issue は、次のコマンドで None を入れる。リーダーのペインから打てば、チームは自動で決まる。それ以外の場所では、`SCRUM_STATE_DIR=~/.local/state/scrum/<チーム>` を付ける。
 
 ```sh
-SCRUM_STATE_DIR=~/.local/state/scrum/<チーム> ~/.local/lib/scrum-board-scripts/set-reason <repo>#<番号> None
+~/.local/lib/scrum-board-scripts/set-reason <repo>#<番号> None
 ```
 
 - 作業役に渡す作業も、Issue を作ってボードに載せる。作業役の PR の本文には `Closes #<番号>` を書かせる
